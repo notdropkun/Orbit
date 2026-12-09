@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Orbit</string>
+    <string name="media_listener_label">Orbit media control</string>
+    <string name="accessibility_label">Orbit recording and control</string>
+    <string name="accessibility_description">Orbit records the taps you choose, replays routines, and locks the phone from your watch. Recorded routines stay on this phone and your paired watch.</string>
+</resources>

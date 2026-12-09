@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Orbit TV</string>
+    <string name="accessibility_label">Orbit Air Mouse &amp; Text Input</string>
+    <string name="accessibility_description">Allows your paired Galaxy Watch to move the on-screen cursor, click, scroll web pages with the bezel, and enter typed text over your home Wi-Fi.</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.WatchRemotePhone" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#5B97FF</item>
+        <item name="colorOnPrimary">#040B1A</item>
+        <item name="colorPrimaryContainer">#132240</item>
+        <item name="colorOnPrimaryContainer">#DCE8FF</item>
+        <item name="colorSecondary">#5B97FF</item>
+        <item name="colorOnSecondary">#000000</item>
+        <item name="colorSurface">#121318</item>
+        <item name="colorOnSurface">#F5F6FA</item>
+        <item name="colorSurfaceVariant">#1A1C24</item>
+        <item name="colorOnSurfaceVariant">#A1A7B5</item>
+        <item name="colorOutline">#2A2E3A</item>
+        <item name="colorError">#FF453A</item>
+        <item name="colorOnError">#1A0000</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="colorOnBackground">#F5F6FA</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+
+    <style name="Theme.WatchRemotePhone.Transparent" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

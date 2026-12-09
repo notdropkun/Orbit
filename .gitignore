@@ -1,0 +1,26 @@
+# Gradle / Android
+*.iml
+.gradle/
+.kotlin/
+src/local.properties
+.idea/
+.DS_Store
+**/build/
+src/captures/
+.externalNativeBuild/
+.cxx/
+
+# .NET / Windows
+**/bin/
+**/obj/
+**/TestResults/
+*.user
+*.suo
+*.pdb
+src/pcApp/dist/
+src/pcApp/dist-installer/
+src/pcApp/OrbitInstaller/Assets/Orbit.exe.gz
+
+# Editor / AI scratch
+.vs/
+*.log

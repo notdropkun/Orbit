@@ -1,0 +1,569 @@
+<Window x:Class="OrbitPC.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Orbit"
+        Icon="Assets/orbit.ico"
+        Width="480"
+        Height="780"
+        MinWidth="430"
+        MinHeight="640"
+        WindowStyle="SingleBorderWindow"
+        Background="#000000"
+        ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        FontFamily="Segoe UI"
+        Foreground="{StaticResource TextBrush}">
+    <Grid Background="{StaticResource WindowBackgroundBrush}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="22,16,22,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Border Width="28"
+                        Height="28"
+                        CornerRadius="7"
+                        Background="#080B12"
+                        BorderBrush="#2464D2FF"
+                        BorderThickness="1"
+                        VerticalAlignment="Center">
+                    <Canvas Width="26" Height="26">
+                        <Ellipse Canvas.Left="5.5"
+                                 Canvas.Top="5.5"
+                                 Width="15"
+                                 Height="15"
+                                 Stroke="#64D2FF"
+                                 StrokeThickness="2" />
+                        <Ellipse Canvas.Left="17.5"
+                                 Canvas.Top="6.5"
+                                 Width="4"
+                                 Height="4"
+                                 Fill="#64D2FF" />
+                    </Canvas>
+                </Border>
+                <TextBlock Grid.Column="1"
+                           Text="Orbit"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           Margin="11,0,0,0"
+                           Foreground="{StaticResource TextBrush}" />
+
+                <Border x:Name="StatusPill"
+                        Grid.Column="2"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        CornerRadius="12"
+                        Padding="11,5"
+                        BorderThickness="1"
+                        Background="#171922"
+                        BorderBrush="#24FFFFFF">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="StatusDot"
+                                 Width="7"
+                                 Height="7"
+                                 Fill="{StaticResource MutedBrush}"
+                                 VerticalAlignment="Center" />
+                        <TextBlock x:Name="StatusText"
+                                   Text="Not paired"
+                                   FontSize="12"
+                                   FontWeight="Medium"
+                                   Margin="6,0,0,0"
+                                   Foreground="{StaticResource MutedBrush}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <ScrollViewer x:Name="ContentScroll"
+                          Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Padding="20,4,20,20">
+                    <StackPanel>
+                        <!-- Watch overview -->
+                        <Border x:Name="HeroCard"
+                                Style="{StaticResource OrbitCard}"
+                                Background="{DynamicResource HeroGlowBrush}"
+                                BorderBrush="{DynamicResource AccentBorderBrush}"
+                                Padding="18,16">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,16,0">
+                                    <TextBlock Text="WATCH" Style="{StaticResource OrbitSectionLabel}" />
+                                    <TextBlock x:Name="WatchNameText"
+                                               Text="No watch paired"
+                                               Style="{StaticResource OrbitTitle}"
+                                               FontSize="19"
+                                               Margin="0,5,0,0"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="ConnectionStateText"
+                                               Text="Pair your watch to begin."
+                                               FontSize="11.5"
+                                               Foreground="{StaticResource MutedBrush}"
+                                               Margin="0,4,0,0" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="0" Grid.Column="1" HorizontalAlignment="Right">
+                                    <TextBlock Text="BATTERY"
+                                               Style="{StaticResource OrbitSectionLabel}"
+                                               HorizontalAlignment="Right" />
+                                    <TextBlock x:Name="BatteryText"
+                                               Text="—"
+                                               FontSize="20"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource TextBrush}"
+                                               HorizontalAlignment="Right"
+                                               Margin="0,2,0,0" />
+                                    <TextBlock x:Name="BatteryStateText"
+                                               Text=""
+                                               FontSize="11"
+                                               Foreground="{StaticResource GoodBrush}"
+                                               HorizontalAlignment="Right"
+                                               Visibility="Collapsed" />
+                                    <Border Width="76"
+                                            Height="4"
+                                            CornerRadius="2"
+                                            Background="#2A313C"
+                                            Margin="0,5,0,0">
+                                        <Border x:Name="BatteryFill"
+                                                Width="0"
+                                                Height="4"
+                                                CornerRadius="2"
+                                                Background="{StaticResource GoodBrush}"
+                                                HorizontalAlignment="Left" />
+                                    </Border>
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="1"
+                                            Grid.Column="0"
+                                            Grid.ColumnSpan="2"
+                                            Orientation="Horizontal"
+                                            Margin="0,13,0,0">
+                                    <TextBlock Text="&#xE823;"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="10"
+                                               Foreground="{StaticResource MutedBrush}"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock x:Name="LastSeenText"
+                                               Text="Waiting for the watch."
+                                               Style="{StaticResource OrbitCaption}"
+                                               Margin="6,0,0,0" />
+                                </StackPanel>
+
+                                <TextBlock x:Name="NoticeText"
+                                           Grid.Row="2"
+                                           Grid.Column="0"
+                                           Grid.ColumnSpan="2"
+                                           Text=""
+                                           FontSize="11"
+                                           Foreground="{DynamicResource WindowsBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,8,0,0"
+                                           Visibility="Collapsed" />
+                            </Grid>
+                        </Border>
+
+                        <!-- Pairing -->
+                        <Border x:Name="PairingCard"
+                                Style="{StaticResource OrbitCard}"
+                                Margin="0,15,0,0">
+                            <StackPanel>
+                                <TextBlock Text="PAIR A WATCH" Style="{StaticResource OrbitSectionLabel}" />
+                                <TextBlock Text="Open Orbit on the watch, tap Pair Windows, then scan here."
+                                           Style="{StaticResource OrbitBody}"
+                                           FontSize="12"
+                                           Foreground="{StaticResource MutedBrush}"
+                                           Margin="0,6,0,11"
+                                           TextWrapping="Wrap" />
+
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="PairScanButton"
+                                            Content="Scan for watches"
+                                            Style="{StaticResource OrbitPrimaryButton}"
+                                            Click="PairScan_Click" />
+                                    <Button x:Name="PairSelectedButton"
+                                            Content="Pair selected"
+                                            Style="{StaticResource OrbitButton}"
+                                            Margin="8,0,0,0"
+                                            IsEnabled="False"
+                                            Click="PairSelected_Click" />
+                                </StackPanel>
+
+                                <Border Background="#11151B"
+                                        BorderBrush="{StaticResource LineBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Margin="0,10,0,0">
+                                    <Grid>
+                                        <ListBox x:Name="WatchList"
+                                                 Background="Transparent"
+                                                 BorderThickness="0"
+                                                 Padding="4"
+                                                 Height="96"
+                                                 DisplayMemberPath="Name"
+                                                 ItemContainerStyle="{StaticResource OrbitListBoxItem}"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                 SelectionChanged="WatchList_SelectionChanged" />
+                                        <TextBlock x:Name="WatchEmptyText"
+                                                   Text="No watches found yet. Put the watch on its charger and try a scan."
+                                                   FontSize="11"
+                                                   Foreground="{StaticResource MutedBrush}"
+                                                   TextWrapping="Wrap"
+                                                   TextAlignment="Center"
+                                                   MaxWidth="260"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   IsHitTestVisible="False" />
+                                    </Grid>
+                                </Border>
+
+                                <Border x:Name="PairCodePanel"
+                                        Background="{DynamicResource AccentSoftBrush}"
+                                        BorderBrush="{DynamicResource AccentBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="12"
+                                        Padding="14,11"
+                                        Margin="0,10,0,0"
+                                        Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock Text="CONFIRM ON WATCH" Style="{StaticResource OrbitSectionLabel}" />
+                                        <TextBlock x:Name="PairCodeText"
+                                                   Text="000000"
+                                                   Style="{StaticResource OrbitCode}"
+                                                   Margin="0,3,0,2" />
+                                        <TextBlock Text="Approve this code on your watch to finish pairing."
+                                                   Style="{StaticResource OrbitCaption}"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+
+                                <TextBlock x:Name="PairNoticeText"
+                                           Text=""
+                                           Style="{StaticResource OrbitCaption}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,9,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Quick controls -->
+                        <Grid Margin="2,17,2,8">
+                            <TextBlock Text="CONTROLS" Style="{StaticResource OrbitSectionLabel}" />
+                            <TextBlock Text="Media and windows"
+                                       Style="{StaticResource OrbitCaption}"
+                                       FontSize="10"
+                                       HorizontalAlignment="Right" />
+                        </Grid>
+                        <UniformGrid Columns="3" Rows="2">
+                            <Button x:Name="PrevButton"
+                                    Style="{StaticResource OrbitButton}"
+                                    Margin="3"
+                                    Padding="6,10"
+                                    IsEnabled="False"
+                                    Click="Prev_Click">
+                                <StackPanel>
+                                    <TextBlock Text="&#xE100;"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="15"
+                                               Foreground="{DynamicResource WindowsBrush}"
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock Text="Previous"
+                                               FontSize="11"
+                                               Margin="0,5,0,0"
+                                               HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="PlayButton"
+                                    Style="{StaticResource OrbitButton}"
+                                    Margin="3"
+                                    Padding="6,10"
+                                    IsEnabled="False"
+                                    Click="Play_Click">
+                                <StackPanel>
+                                    <TextBlock Text="&#xE102;"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="15"
+                                               Foreground="{DynamicResource WindowsBrush}"
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock Text="Play / Pause"
+                                               FontSize="11"
+                                               Margin="0,5,0,0"
+                                               HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="NextButton"
+                                    Style="{StaticResource OrbitButton}"
+                                    Margin="3"
+                                    Padding="6,10"
+                                    IsEnabled="False"
+                                    Click="Next_Click">
+                                <StackPanel>
+                                    <TextBlock Text="&#xE101;"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="15"
+                                               Foreground="{DynamicResource WindowsBrush}"
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock Text="Next"
+                                               FontSize="11"
+                                               Margin="0,5,0,0"
+                                               HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="CloseAllButton"
+                                    Style="{StaticResource OrbitButton}"
+                                    Margin="3"
+                                    Padding="6,10"
+                                    IsEnabled="False"
+                                    Click="CloseAll_Click">
+                                <StackPanel>
+                                    <TextBlock Text="&#xE711;"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="15"
+                                               Foreground="{DynamicResource WindowsBrush}"
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock Text="Close all"
+                                               FontSize="11"
+                                               Margin="0,5,0,0"
+                                               HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="MinimizeAllButton"
+                                    Style="{StaticResource OrbitButton}"
+                                    Margin="3"
+                                    Padding="6,10"
+                                    IsEnabled="False"
+                                    Click="MinimizeAll_Click">
+                                <StackPanel>
+                                    <TextBlock Text="&#xE921;"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="15"
+                                               Foreground="{DynamicResource WindowsBrush}"
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock Text="Minimize all"
+                                               FontSize="11"
+                                               Margin="0,5,0,0"
+                                               HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="LockButton"
+                                    Style="{StaticResource OrbitButton}"
+                                    Margin="3"
+                                    Padding="6,10"
+                                    IsEnabled="False"
+                                    Click="Lock_Click">
+                                <StackPanel>
+                                    <TextBlock Text="&#xE72E;"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="15"
+                                               Foreground="{DynamicResource WindowsBrush}"
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock Text="Lock PC"
+                                               FontSize="11"
+                                               Margin="0,5,0,0"
+                                               HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+                        <TextBlock Text="Point at the screen. Tap: left click · 2-finger tap: right click · 2-finger hold: drag · Bezel: nudge."
+                                   Style="{StaticResource OrbitCaption}"
+                                   TextWrapping="Wrap"
+                                   Margin="5,7,5,0" />
+
+                        <!-- Air mouse -->
+                        <Border Style="{StaticResource OrbitCard}" Margin="0,15,0,0" Padding="17,15">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                    <TextBlock Text="AIR MOUSE" Style="{StaticResource OrbitSectionLabel}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                        <TextBlock Text="Sensitivity"
+                                                   FontSize="12"
+                                                   Foreground="{StaticResource MutedBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock x:Name="SensitivityText"
+                                                   Text="Normal"
+                                                   FontSize="12.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextBrush}"
+                                                   Margin="7,0,0,0"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Border x:Name="SensSlowPill" Style="{StaticResource OrbitPill}">
+                                            <TextBlock x:Name="SensSlowText" Text="Slow" FontSize="11" />
+                                        </Border>
+                                        <Border x:Name="SensNormalPill" Style="{StaticResource OrbitPill}">
+                                            <TextBlock x:Name="SensNormalText" Text="Normal" FontSize="11" />
+                                        </Border>
+                                        <Border x:Name="SensFastPill" Style="{StaticResource OrbitPill}">
+                                            <TextBlock x:Name="SensFastText" Text="Fast" FontSize="11" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="Adjust and recalibrate on the watch; changes appear here."
+                                               Style="{StaticResource OrbitCaption}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,8,0,0" />
+                                </StackPanel>
+                                <Canvas Grid.Column="1"
+                                        Width="54"
+                                        Height="54"
+                                        VerticalAlignment="Center"
+                                        Opacity="0.8">
+                                    <Ellipse Width="48"
+                                             Height="48"
+                                             Canvas.Left="3"
+                                             Canvas.Top="3"
+                                             Stroke="{DynamicResource AccentBorderBrush}"
+                                             StrokeThickness="1" />
+                                    <Ellipse Width="16"
+                                             Height="16"
+                                             Canvas.Left="19"
+                                             Canvas.Top="19"
+                                             Stroke="{DynamicResource WindowsBrush}"
+                                             StrokeThickness="1.2" />
+                                    <Line X1="27" Y1="0" X2="27" Y2="13" Stroke="{DynamicResource WindowsBrush}" StrokeThickness="1.2" />
+                                    <Line X1="27" Y1="41" X2="27" Y2="54" Stroke="{DynamicResource WindowsBrush}" StrokeThickness="1.2" />
+                                    <Line X1="0" Y1="27" X2="13" Y2="27" Stroke="{DynamicResource WindowsBrush}" StrokeThickness="1.2" />
+                                    <Line X1="41" Y1="27" X2="54" Y2="27" Stroke="{DynamicResource WindowsBrush}" StrokeThickness="1.2" />
+                                </Canvas>
+                            </Grid>
+                        </Border>
+
+                        <!-- Text input (watch keyboard / Gboard voice typing) -->
+                        <Border x:Name="TextInputCard"
+                                Style="{StaticResource OrbitCard}"
+                                Margin="0,15,0,0"
+                                Padding="17,15">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="TEXT INPUT" Style="{StaticResource OrbitSectionLabel}" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="Watch keyboard"
+                                               Style="{StaticResource OrbitSectionLabel}"
+                                               Foreground="{DynamicResource WindowsBrush}" />
+                                </Grid>
+                                <TextBlock Text="Tap TYPE in Air Mouse on the watch to type or use Gboard voice typing. Plain text is inserted into the focused Windows field."
+                                           Style="{StaticResource OrbitCaption}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,6,0,0" />
+                                <TextBlock x:Name="TextStateText"
+                                           Text="Ready for text from the watch."
+                                           FontSize="11"
+                                           Foreground="{StaticResource MutedBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,9,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Settings -->
+                        <Border Style="{StaticResource OrbitCard}" Margin="0,15,0,0">
+                            <StackPanel>
+                                <TextBlock Text="SETTINGS" Style="{StaticResource OrbitSectionLabel}" />
+                                <TextBlock Text="Theme accent (True Black primary)"
+                                           Style="{StaticResource OrbitCaption}"
+                                           Margin="0,10,0,7" />
+                                <UniformGrid Columns="4" Margin="0,0,0,4">
+                                    <Button x:Name="AccentBlueButton"
+                                            Tag="Blue"
+                                            Style="{StaticResource OrbitButton}"
+                                            Padding="8,6"
+                                            Margin="0,0,5,0"
+                                            Click="Accent_Click">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <Ellipse Width="8" Height="8" Fill="#5B97FF" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock Text="Blue" FontSize="11.5" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="AccentPinkButton"
+                                            Tag="Pink"
+                                            Style="{StaticResource OrbitButton}"
+                                            Padding="8,6"
+                                            Margin="2,0,3,0"
+                                            Click="Accent_Click">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <Ellipse Width="8" Height="8" Fill="#FF5CA8" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock Text="Pink" FontSize="11.5" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="AccentPurpleButton"
+                                            Tag="Purple"
+                                            Style="{StaticResource OrbitButton}"
+                                            Padding="8,6"
+                                            Margin="3,0,2,0"
+                                            Click="Accent_Click">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <Ellipse Width="8" Height="8" Fill="#A67BFF" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock Text="Purple" FontSize="11.5" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="AccentTealButton"
+                                            Tag="Teal"
+                                            Style="{StaticResource OrbitButton}"
+                                            Padding="8,6"
+                                            Margin="5,0,0,0"
+                                            Click="Accent_Click">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <Ellipse Width="8" Height="8" Fill="#2CE6C8" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock Text="Teal" FontSize="11.5" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </UniformGrid>
+                                <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,10,0,12" />
+                                <CheckBox x:Name="AutostartCheck"
+                                          Content="Start with Windows"
+                                          Style="{StaticResource OrbitSwitch}"
+                                          Checked="Autostart_Changed"
+                                          Unchecked="Autostart_Changed" />
+                                <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,13,0,12" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Open log folder"
+                                            Style="{StaticResource OrbitButton}"
+                                            FontSize="12"
+                                            Padding="11,7"
+                                            Margin="0,0,8,0"
+                                            Click="OpenLog_Click" />
+                                    <Button x:Name="ForgetButton"
+                                            Content="Forget watch"
+                                            Style="{StaticResource OrbitButton}"
+                                            FontSize="12"
+                                            Padding="11,7"
+                                            Click="Forget_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Margin="2,17,0,0" HorizontalAlignment="Center">
+                            <TextBlock Text="Orbit 1.0"
+                                       Style="{StaticResource OrbitCaption}"
+                                       HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+    </Grid>
+</Window>

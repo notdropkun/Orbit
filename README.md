@@ -64,7 +64,7 @@ Orbit follows a strict **Watch-at-the-Center, One-Way Controller** architecture.
 | Device | Module | Binary | Link to Watch | Primary Capabilities |
 | --- | --- | --- | --- | --- |
 | **Galaxy Watch / Wear OS 3+** | `src/wearApp` | `binaries/watch/Orbit-Watch.apk` | Controller Hub | Adaptive split/tri dial, Air Mouse sensor pipeline, keyboard typing, `Orbit Shortcuts` Tile |
-| **Windows 10 / 11 PC** | `src/pcApp/OrbitPC` | `binaries/windows/Orbit.exe` | **Direct Bluetooth LE (GATT)** | Win32 cursor/clicks/drag, Unicode typing, media keys, Close/Minimize/Lock, Start Menu app launcher |
+| **Windows 10 / 11 PC** | `src/pcApp/OrbitPC` | `Orbit.exe` ([Releases](https://github.com/notdropkun/Orbit/releases/latest)) | **Direct Bluetooth LE (GATT)** | Win32 cursor/clicks/drag, Unicode typing, media keys, Close/Minimize/Lock, Start Menu app launcher |
 | **Android Phone** | `src/phoneApp` | `binaries/phone/Orbit-Phone.apk` | **Wear OS Data Layer** (`0 INTERNET`) | Media, volume/ringer/DND, flashlight, find phone, lock/unlock, installed app launcher, UI routines |
 | **Android TV / Google TV** | `src/tvApp` | `binaries/tv/Orbit-TV.apk` | **Local Wi-Fi** (`ECDH P-256 + HMAC-SHA256`) | Floating spatial Air Mouse cursor, node + gesture clicks, bezel scroll, D-pad, keyboard & TV app shortcuts |
 
@@ -92,16 +92,16 @@ Every app launcher icon, banner, Windows `.ico`, and Android action vector used 
 ## 3. Folder Layout
 
 ```text
-open-source/
+Orbit/
 ├── README.md                  # You are here — complete setup, usage, icons & AI dev guide
 ├── AI_GUIDE.md                # Quick-start AI prompt playbook & safe modification recipes
 ├── AGENTS.md                  # Engineering invariants & build/test gates for AI agents
 ├── .gitignore                 # Clean Git ignore for Android/Gradle/.NET/IDE/local config
 ├── installer/
-│   ├── OrbitSetup.exe         # Standalone Windows GUI installer (+ optional ADB APK push)
+│   ├── OrbitSetup.exe         # Standalone Windows GUI installer: download from Releases (too large for git)
 │   └── Install-All.ps1        # Interactive CLI setup script for PC + Watch + Phone + TV
 ├── binaries/                  # Ready-to-run builds (no compiler or SDK needed)
-│   ├── windows/Orbit.exe
+│   ├── windows/Orbit.exe      # Download from Releases (too large for git)
 │   ├── watch/Orbit-Watch.apk
 │   ├── phone/Orbit-Phone.apk
 │   └── tv/Orbit-TV.apk
@@ -115,7 +115,7 @@ open-source/
 ## 4. Quick Installation (No Coding Tools Required)
 
 ### Option A — Windows Desktop GUI Installer (`OrbitSetup.exe`)
-Double-click **`installer\OrbitSetup.exe`**:
+Download **`OrbitSetup.exe`** (and `Orbit.exe`) from the [latest release](https://github.com/notdropkun/Orbit/releases/latest), put them in the `installer\` and `binaries\windows\` folders of the downloaded repo (or run `OrbitSetup.exe` on its own), then double-click **`OrbitSetup.exe`**:
 1. Installs `Orbit.exe` locally into `%LocalAppData%\Programs\Orbit\Orbit.exe`.
 2. Creates a **Start Menu** shortcut (`Orbit`) so Windows Search immediately finds and opens it.
 3. Optionally creates a **Desktop** shortcut (`Orbit`).
@@ -235,7 +235,7 @@ In Watch **Settings**:
 
 ## 8. Modifying Orbit with AI or Building from Source
 
-Whether you customize Orbit yourself or hand this repository to an AI coding assistant (**Claude**, **Codex**, **Gemini**, **Cursor**, **Antigravity**, **OpenCode**), everything needed is inside `open-source/`.
+Whether you customize Orbit yourself or hand this repository to an AI coding assistant (**Claude**, **Codex**, **Gemini**, **Cursor**, **Antigravity**, **OpenCode**), everything needed is inside this repository.
 
 ### Source Prerequisites
 - **Windows (`src/pcApp`)**: Windows 10/11 SDK + [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)

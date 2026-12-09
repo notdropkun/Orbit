@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.WatchRemoteWear" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">#0B0F14</item>
+        <item name="android:colorAccent">#5B9DFF</item>
+    </style>
+</resources>

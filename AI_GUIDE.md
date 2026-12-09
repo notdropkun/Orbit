@@ -1,45 +1,74 @@
-# AI_GUIDE.md: change Orbit with an AI assistant
+# Modifying Orbit with AI Coding Assistants
 
-Works with Claude, Codex, Gemini, Cursor, Antigravity, OpenCode or any coding assistant. Everything the assistant needs is in this repository.
+This package includes everything needed for an AI coding assistant (**Claude**, **Codex**, **Gemini**, **Cursor**, **Antigravity**, **OpenCode**) to understand, modify, test, and rebuild Orbit safely.
 
-Rules live in [`AGENTS.md`](AGENTS.md). Setup and usage live in [`README.md`](README.md).
+`AGENTS.md` is placed at the root of `open-source/` so most AI tools auto-load project rules and constraints automatically.
 
-## 1. Starter prompt
-Paste this, and replace the bracket:
+---
 
-> Read `AGENTS.md`, `AI_GUIDE.md`, and `README.md`.
-> Make the following change inside `src/`: **[describe your feature or customization]**.
-> Keep all invariants (`com.pieceofsheit.watchremote`, Phone `0 INTERNET`, one-way control), add/update unit tests, run the full Android + .NET test and release build gates, and refresh `binaries/` + `installer/OrbitSetup.exe`.
+## Starter Prompt Template for Any AI
 
-## 2. Where things live
-| Component | Key source paths |
-| --- | --- |
-| Shared protocol, crypto and theme | `src/shared/.../shared/Protocol.kt`, `TvProtocol.kt`, `OrbitThemeTokens.kt`, `OrbitSoundEngine.kt` |
-| Watch hub, Air Mouse and BLE | `src/wearApp/.../wear/OrbitApp.kt`, `HubScreen.kt`, `AirMouse.kt`, `WristPointer.kt`, `AirMouseScreen.kt`, `BleServer.kt`, `WifiTvClient.kt`, `OrbitTileService.kt` |
-| Phone actions and accessibility | `src/phoneApp/.../PhoneWearListenerService.kt`, `PhoneController.kt`, `RoutineAccessibilityService.kt`, `InstalledApps.kt`, `PhoneUi.kt` |
-| Android TV server and cursor | `src/tvApp/.../tv/TvServer.kt`, `TvAccessibilityService.kt`, `TvHomeScreen.kt`, `TvKeepAliveService.kt` |
-| Windows PC app and installer | `src/pcApp/OrbitPC/Ble/BleClient.cs`, `Input/InputController.cs`, `Windows/CommandRouter.cs`, `MainWindow.xaml`, `Tray/TrayIcon.cs`, `src/pcApp/OrbitInstaller/` |
-| Watch glyphs and theme | `src/wearApp/src/main/java/com/pieceofsheit/watchremote/wear/OrbitTheme.kt` |
+Paste this when starting a fresh AI session inside `open-source/`:
 
-## 3. Safe modification recipes
-**Add a watch action for the PC.** Add the command in `Protocol.kt`, send it from the watch screen, handle it in `src/pcApp/OrbitPC/Windows/CommandRouter.cs`, add a test on both sides.
+> Read `AGENTS.md`, `AI_GUIDE.md`, and `docs/ARCHITECTURE.md`.
+> I want to make the following change in `src/`: **[describe your feature or tweak]**.
+> Follow all invariants in `AGENTS.md`, update or add unit tests, run all Android + .NET tests and release builds, and refresh `binaries/` when done.
 
-**Add a phone control.** Add the command to the shared protocol, handle it in `PhoneController.kt` (called from `PhoneWearListenerService.kt`), add the watch button. Do not add `INTERNET` permission.
+---
 
-**Add a TV shortcut or key.** Handle it in `TvServer.kt` and, if it needs system input, `TvAccessibilityService.kt`. Keep frames HMAC-authenticated.
+## Codebase Map (Where Everything Lives)
 
-**Change colors or accents.** Edit theme tokens in `OrbitThemeTokens.kt`. Accents sync across Watch, Phone, TV and PC, so update all four.
+| Area | Key Files Inside `src/` | Purpose |
+| --- | --- | --- |
+| **Shared Protocol & Theme** | `shared/src/main/java/.../shared/Protocol.kt` | Wear OS paths, JSON command schemas (`StepType`, `Routine`, `InstalledApp`) |
+| | `shared/src/main/java/.../shared/TvProtocol.kt` | TV Wi-Fi opcodes, ECDH/HMAC crypto frames, LAN RFC 1918 guard (`LanSecurity`) |
+| | `shared/src/main/java/.../shared/OrbitThemeTokens.kt` | True Black surface tokens & 4 accent palettes (`BLUE`, `PINK`, `PURPLE`, `TEAL`) |
+| | `shared/src/main/java/.../shared/OrbitSoundEngine.kt` | Shared `SoundPool` synthesized audio cues |
+| **Watch App (`wearApp`)** | `wearApp/.../wear/MainActivity.kt` & `OrbitApp.kt` | App shell, lifecycle (`startBle`/`stopBle`), navigation across Hub/PC/Phone/TV/AirMouse/Settings |
+| | `wearApp/.../wear/HubScreen.kt` | Adaptive 2-split / 3-slice spatial dial + Settings center + TV discovery toast |
+| | `wearApp/.../wear/AirMouse.kt` & `WristPointer.kt` | Rotation-vector sensor pipeline, 1 Euro filter, calibration wizard, dwell & twist detectors |
+| | `wearApp/.../wear/AirMouseScreen.kt` | Cursor pad, single/two-finger clicks, drag, bezel nudge/scroll, calibration UI, keyboard overlay |
+| | `wearApp/.../wear/BleServer.kt` & `PcProtocol.kt` | Watch BLE GATT peripheral server, pairing state machine, mouse coalescing, packet framing |
+| | `wearApp/.../wear/WifiTvClient.kt` | LAN UDP beacon/NSD discovery, ECDH pairing, TCP+UDP remote/cursor streaming |
+| | `wearApp/.../wear/OrbitTileService.kt` & `OrbitTiles.kt` | Unified `Orbit Shortcuts` Watch Tile (auto-shows connected TV / Phone / PC) |
+| **Phone App (`phoneApp`)** | `phoneApp/.../PhoneWearListenerService.kt` | Receives Wear Data Layer messages and runs actions/routines |
+| | `phoneApp/.../RoutineAccessibilityService.kt` | Replays taps/scrolls/text & lock/unlock; records custom UI routines |
+| | `phoneApp/.../PhoneController.kt` & `InstalledApps.kt` | Volume, ringer, flashlight, media session, close/minimize all, installed app list |
+| | `phoneApp/.../MainActivity.kt` & `PhoneUi.kt` | Permissions dashboard, routine templates/editor, battery/status UI |
+| **TV App (`tvApp`)** | `tvApp/.../tv/TvServer.kt` | TCP/UDP LAN server, NSD/beacon broadcaster, app list push, incoming input dispatcher |
+| | `tvApp/.../tv/TvAccessibilityService.kt` | Floating Air Mouse cursor overlay, node hit-testing click/scroll, D-pad & text injection |
+| | `tvApp/.../tv/TvHomeScreen.kt` | Compose TV UI: pairing code card, connected device card, accent selector |
+| | `tvApp/.../tv/TvKeepAliveService.kt` & `TvBootReceiver.kt` | Keeps LAN receiver alive across TV boot and sleep |
+| **Windows App (`pcApp`)** | `pcApp/OrbitPC/Ble/BleClient.cs` & `BleProtocol.cs` | Windows WinRT BLE GATT client, reconnect loop, packet parsing |
+| | `pcApp/OrbitPC/Input/InputController.cs` | Win32 `SendInput` cursor movement, clicks, drag, Unicode text typing, media keys |
+| | `pcApp/OrbitPC/Windows/CommandRouter.cs` & `PcAppRegistry.cs` | Window close/minimize/lock and Start Menu app discovery/launching |
+| | `pcApp/OrbitPC/MainWindow.xaml` & `TrayIcon.cs` | Dark WPF dashboard, theme switching, and Windows system tray menu |
+| | `pcApp/OrbitInstaller/` | Source project for `OrbitSetup.exe` standalone desktop/ADB installer |
 
-**Tune Air Mouse feel.** Work in `AirMouse.kt` and `WristPointer.kt`. Keep auto-pause, startup grace and link gating.
+---
 
-**Change the installer.** Work in `src/pcApp/OrbitInstaller/`. Keep Start Menu shortcut, optional Desktop shortcut, optional Start with Windows (`--tray`), Installed Apps entry and `--silent` mode.
+## Safe Modification Recipes
 
-## 4. Review checklist before you accept AI output
-- [ ] `applicationId` is still `com.pieceofsheit.watchremote` in `wearApp` and `phoneApp`
-- [ ] `phoneApp` manifest still has no `INTERNET` permission
-- [ ] No new cloud calls, accounts or telemetry
-- [ ] Pairing still needs the 6-digit code and watch-side approval
-- [ ] Tests added or updated, all gates in `AGENTS.md` pass
-- [ ] Release Watch APK tested, not a debug build
-- [ ] `binaries/` and `installer/OrbitSetup.exe` refreshed
-- [ ] `README.md` updated if behavior changed
+### 1. Add a New Windows PC Command
+1. Add the command string in `wearApp/.../PcProtocol.kt` (`PcCommand`) and wire a button in `WindowsScreen.kt`.
+2. Add the matching handler in `pcApp/OrbitPC/Windows/CommandRouter.cs` (using `PcCommands`).
+3. Add a unit test in `pcApp/OrbitPC.Tests/` and run `dotnet test` + `:wearApp:testDebugUnitTest`.
+
+### 2. Tune Air Mouse Sensitivity, Dwell, or Twist Sensitivity
+- Edit `MouseMapper`, `DwellDetector`, and `WristTwistRightDetector` in `src/wearApp/.../WristPointer.kt`, or sensor intervals/grace windows in `src/wearApp/.../AirMouse.kt`.
+- Verify changes with `.\gradlew.bat :wearApp:testDebugUnitTest` (check `WristPointerTest.kt`).
+
+### 3. Add a New Theme Accent or Customize the App Icon
+- Colors live in `src/shared/.../OrbitThemeTokens.kt` (`OrbitAccent`) and `src/pcApp/OrbitPC/MainWindow.xaml.cs` (`AccentThemes`).
+- App icons are vector XMLs in `wearApp/src/main/res/drawable/ic_launcher.xml`, `phoneApp/src/main/res/drawable/ic_launcher.xml`, `tvApp/src/main/res/drawable/tv_icon.xml`, plus `pcApp/OrbitPC/Assets/orbit.ico`.
+
+### 4. Rebuilding & Refreshing Prebuilt Outputs
+From `src/`:
+```powershell
+# Rebuild Windows Orbit.exe + OrbitSetup.exe
+powershell -ExecutionPolicy Bypass -File .\pcApp\build-pc.ps1
+
+# Rebuild all 3 Android release APKs (requires ANDROID_HOME or src/local.properties)
+.\gradlew.bat :wearApp:assembleRelease :phoneApp:assembleRelease :tvApp:assembleRelease --console=plain
+```
+Copy the updated outputs into `..\binaries\` and `..\installer\OrbitSetup.exe` to keep the distribution synced.
