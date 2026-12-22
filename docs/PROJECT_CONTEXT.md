@@ -329,7 +329,7 @@ turn) on TV and PC.
   control link and the Data Layer; watch actions never widen this.
 
 ## Environment (this machine)
-- Android SDK: `C:\Users\Teseract\AppData\Local\Android\Sdk`
+- Android SDK: `C:\Users\you\AppData\Local\Android\Sdk`
   (`local.properties` points there).
 - Installed: platform `android-37.0`, build-tools 36.0.0, platform-tools 37.0.3,
   emulator 37.3.10, cmdline-tools 24.0.0, system image `android-34/default/x86_64`;
@@ -337,8 +337,8 @@ turn) on TV and PC.
 - Android CLI 1.1.17123800, JBR 25.0.4.1, Node 26.14.0, Git 2.56.1.
 - .NET SDK 8.0.428 at `C:\Program Files\dotnet`; a fresh shell may be needed for
   `dotnet` to resolve from PATH.
-- Devices at handoff: watch `SM-R965F` (Android 16, 480×480) at
-  `10.0.0.3:39497`; phone `TECNO LH8n` (Android 14) at `10.0.0.4:39319`.
+- Devices at handoff: watch `Galaxy Watch` (Android 16, 480×480) at
+  `device:port`; phone `Android phone` (Android 14) at `device:port`.
 
 ## Known gaps and requirements
 - **Open-source packaging.** The repository is organized under `open-source/`
