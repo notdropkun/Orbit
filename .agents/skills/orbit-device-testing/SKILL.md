@@ -10,7 +10,7 @@ OEM behavior. Treat every item below as unverified until it is run on real
 hardware, and record the result honestly.
 
 ## Environment
-- SDK: `C:\Users\Teseract\AppData\Local\Android\Sdk`
+- SDK: `C:\Users\you\AppData\Local\Android\Sdk`
 - ADB: `.../platform-tools/adb.exe`; Android CLI `android` 1.1.x.
 - Phone and watch pair over **wireless ADB**; PC and watch pair over **BLE** in-app.
 - Requires: Galaxy Watch running Wear OS 3+, Android phone, Windows 10 19041+ with
