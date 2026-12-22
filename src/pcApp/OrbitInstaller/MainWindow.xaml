@@ -176,7 +176,7 @@
                                      BorderBrush="#2C3548"
                                      Padding="10,7"
                                      FontSize="12"
-                                     ToolTip="Optional wireless ADB ip:port (e.g. 192.168.1.50:5555)" />
+                                     ToolTip="Optional wireless ADB ip:port (e.g. 192.168.1.100:5555)" />
                             <Button Grid.Column="1"
                                     Content="Connect IP"
                                     Style="{StaticResource SecondaryBtn}"

@@ -15,7 +15,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         InstallDirBox.Text = InstallerCore.DefaultInstallDir;
-        WirelessIpBox.Text = "192.168.1.50:5555";
+        WirelessIpBox.Text = "";
         Loaded += async (_, _) => await RefreshEnvironmentAsync();
     }
 
