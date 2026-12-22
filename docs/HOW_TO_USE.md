@@ -1,8 +1,8 @@
 # How to Use Orbit
 
 ## Watch Hub Screen
-- **Dual-Split Mode (PC + Phone)**: Diagonal split dial with **Windows** (left/top) and **Phone** (right/bottom), plus **Settings** at the bottom.
-- **Tri-Target Mode (PC + Phone + TV)**: Once an Android TV is paired, the Hub automatically adapts into **PC** (left), **Phone** (right), **TV** (bottom), and **Settings** (center).
+- **Two-wedge mode (PC + Phone)**: when no Android TV is paired or found, the Hub shows a diagonal split with **PC** (upper-left), **Phone** (lower-right) and a small centre circle for **Settings**.
+- **Four-wedge mode (PC + Phone + TV)**: when a TV is paired or found, the Hub switches to **PC** (top), **Phone** (right), **TV** (bottom) and **Settings** (left). A found TV first shows a Pair/Later prompt and then the Confirm code card.
 - **Watch Shortcuts Tile (`Orbit Shortcuts`)**: Add the Orbit tile from your watch's tile carousel. It dynamically shows up to **3 quick-launch buttons** (`TV`, `Phone`, `PC`) for devices currently connected.
 
 ---
@@ -17,10 +17,11 @@
 Tap **Air Mouse** on either the **Windows** screen or **Android TV** screen:
 - **Move cursor**: Aim smoothly using your wrist (`GAME_ROTATION_VECTOR` horizon-stabilized mapping).
 - **Center cursor**: Tap **Center** to snap the cursor back to screen center cleanly.
-- **Left Click**: Single-tap the watch touchpad (or enable **Dwell click** to hold steady ~1s over a target).
-- **Right Click**: Quick **two-finger tap** on the watch screen (or make a crisp forearm twist when **Dwell click** / hands-free mode is enabled).
+- **Left Click**: Single-tap the watch screen, or turn the bezel left.
+- **Right Click**: Quick **two-finger tap** on the watch screen, or turn the bezel right.
 - **Drag & Drop / Select Text**: **Two-finger press and hold** (~220 ms), move your wrist to drag, then release.
-- **Fine Nudge / Scroll**: Rotate the physical Watch bezel (fine cursor nudge on PC; smooth page scroll on TV).
+- **Scroll the Air Mouse screen**: On the round display, scroll the Air Mouse screen up or down to reach the corner buttons (Center, Setup, Slow/Normal/Fast). The list has empty space at the top and bottom so every button can move to the centre.
+- **Dwell and wrist-twist clicks are removed permanently.**
 - **Type Text (`Type`)**: Opens the watch keyboard (Gboard / voice-to-text) and sends UTF-8 text chunks straight into the focused text field on PC or TV.
 - **Calibration**: Tap **Calibrate** for **Quick** or **Full (Up/Right/Forward)** calibration across up to **3 saved posture slots**.
 
@@ -40,6 +41,11 @@ Tap **Air Mouse** on either the **Windows** screen or **Android TV** screen:
 - **Bezel Scroll**: Rotate the watch bezel anytime on the TV screen to scroll feeds/lists without switching to Air Mouse.
 - **TV App Shortcuts**: Open **TV Apps** to launch installed TV apps or pin your favorites.
 - **TV Air Mouse**: Launch **Air Mouse** on TV for clickable web browsers, side-loaded apps, and non-Leanback UIs.
+
+---
+
+## Watch Actions from PC or Phone
+Approve the PC or phone once on the watch under **Settings → Controller access**. Then the PC Watch Actions card and phone Watch actions card can send safe watch actions: ring, stop ring, mute/unmute, watch status, open music, timer, media, and **Clean watch RAM**. Clean watch RAM closes background processes of user-installed apps, clears Orbit temp cache and reports free RAM; watch status also shows free RAM.
 
 ---
 

@@ -3,6 +3,7 @@ package com.pieceofsheit.watchremote.tv
 import android.content.Context
 import android.os.Build
 import java.security.SecureRandom
+import com.pieceofsheit.watchremote.shared.DeviceNames
 import com.pieceofsheit.watchremote.shared.TvProtocol
 
 data class TvPairingRecord(
@@ -25,11 +26,25 @@ class TvStore(context: Context) {
     }
 
     fun tvName(): String =
-        (prefs.getString(KEY_TV_NAME, null) ?: Build.MODEL ?: "Android TV").take(32)
+        DeviceNames.display(prefs.getString(KEY_TV_NAME, null), Build.MODEL ?: "Android TV")
+
+    fun setTvName(raw: String?): Boolean {
+        val normalized = DeviceNames.normalize(raw) ?: return false
+        prefs.edit().putString(KEY_TV_NAME, normalized).apply()
+        return true
+    }
+
+    fun updateWatchName(raw: String?): Boolean {
+        val normalized = DeviceNames.normalize(raw) ?: return false
+        val current = prefs.getString(KEY_WATCH_NAME, null)
+        if (DeviceNames.normalize(current) == normalized) return false
+        prefs.edit().putString(KEY_WATCH_NAME, normalized).apply()
+        return true
+    }
 
     fun loadPairing(): TvPairingRecord? {
         val watchId = prefs.getString(KEY_WATCH_ID, null) ?: return null
-        val watchName = prefs.getString(KEY_WATCH_NAME, null) ?: "Galaxy Watch"
+        val watchName = DeviceNames.display(prefs.getString(KEY_WATCH_NAME, null), "Galaxy Watch")
         val keyHex = prefs.getString(KEY_SHARED_KEY, null) ?: return null
         if (TvProtocol.hexToBytesOrNull(keyHex)?.size != 32) return null
         return TvPairingRecord(watchId = watchId, watchName = watchName, sharedKeyHex = keyHex)

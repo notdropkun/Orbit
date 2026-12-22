@@ -18,4 +18,14 @@ internal class RotaryClicks(private val detentPixels: Float = 120f) {
     fun reset() {
         remainder = 0f
     }
+
+    /**
+     * Bezel direction to click: turning left (negative steps) is a left click,
+     * turning right (positive steps) is a right click.
+     */
+    fun clickRightForSteps(steps: Int): Boolean? = when {
+        steps < 0 -> false
+        steps > 0 -> true
+        else -> null
+    }
 }

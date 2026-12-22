@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Orbit</string>
     <string name="tile_orbit">Orbit Shortcuts</string>
+    <string name="tile_quick">Orbit Quick Action</string>
 </resources>

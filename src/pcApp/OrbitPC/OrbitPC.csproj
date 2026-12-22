@@ -17,5 +17,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\orbit.ico" />
+    <EmbeddedResource Include="Assets\sounds\*.wav" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

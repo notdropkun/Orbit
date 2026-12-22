@@ -7,9 +7,11 @@ namespace OrbitPC.Config;
 public sealed class OrbitConfig
 {
     public string? WatchName { get; set; }
+    public string? PcName { get; set; }
     public string? TokenHex { get; set; }
     public int Sensitivity { get; set; } = 1;
     public string Accent { get; set; } = "Blue";
+    public bool PcSounds { get; set; }
 
     [JsonIgnore]
     public bool Paired => !string.IsNullOrEmpty(TokenHex);

@@ -59,11 +59,18 @@ internal fun tileAccentButtonColors(context: Context): ButtonColors {
 internal fun tileActiveAccentColor(context: Context): LayoutColor =
     OrbitThemeStore.load(context).primaryArgb.toInt().argb
 
-/** Refreshes the single Orbit launcher tile; safe if not currently added on the watch face. */
+/** Refreshes the Orbit tiles; safe if they are not currently added on the watch. */
 object OrbitTiles {
     fun requestUpdate(context: Context) {
         val updater = runCatching { TileService.getUpdater(context.applicationContext) }
             .getOrNull() ?: return
         runCatching { updater.requestUpdate(OrbitTileService::class.java) }
+        runCatching { updater.requestUpdate(OrbitQuickTileService::class.java) }
+    }
+
+    fun requestQuickUpdate(context: Context) {
+        val updater = runCatching { TileService.getUpdater(context.applicationContext) }
+            .getOrNull() ?: return
+        runCatching { updater.requestUpdate(OrbitQuickTileService::class.java) }
     }
 }

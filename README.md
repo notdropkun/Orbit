@@ -1,45 +1,22 @@
-<div align="center">
+# Orbit — Complete Multi-Device Watch Controller
 
-<img src="banner.svg" alt="Orbit: one Wear OS watch controlling your PC, phone and TV" width="100%"/>
+**Turn one Wear OS smartwatch into a fast, local wireless controller for your Windows PC, Android Phone, and Android TV / Google TV — with zero cloud accounts.**
 
-### Turn one Wear OS smartwatch into a fast, local wireless controller for your **Windows PC**, **Android Phone** and **Android TV / Google TV**. No cloud accounts.
-
-![Wear OS](https://img.shields.io/badge/Wear_OS_3%2B-64D2FF?style=for-the-badge&logo=wearos&logoColor=080B12)
-![Windows](https://img.shields.io/badge/Windows_10_%2F_11-5B8CFF?style=for-the-badge&logo=windows&logoColor=white)
-![Android](https://img.shields.io/badge/Android_Phone-34C759?style=for-the-badge&logo=android&logoColor=white)
-![Android TV](https://img.shields.io/badge/Android_TV_%2F_Google_TV-9B6BFF?style=for-the-badge&logo=googletv&logoColor=white)
-![Zero Cloud](https://img.shields.io/badge/Zero_Cloud-080B12?style=for-the-badge&labelColor=64D2FF&label=)
-![License: MIT](https://img.shields.io/badge/License-MIT-C78BFF?style=for-the-badge)
-
-</div>
-
-![Orbit Multi-Device Ecosystem & Icons](icons/orbit-ecosystem-map.png)
+![Orbit Hero Showcase](mockups/orbit-hero.png)
 
 ---
 
-## Why Orbit?
+## Visual Showcase
 
-You already wear a computer on your wrist. Orbit makes it the remote for everything else you own.
+| Watch → Windows PC | Watch → Android Phone |
+| :---: | :---: |
+| ![Watch to Windows PC](mockups/mockup-watch-pc.png) | ![Watch to Android Phone](mockups/mockup-watch-phone.png) |
+| **Direct BLE GATT** · Air Mouse, Unicode typing, Media & PC App Launcher | **Wear OS Data Layer (`0 INTERNET`)** · Quick Controls, Routines & Volume |
 
-| | |
-| --- | --- |
-| **The problem** | Your PC, phone and TV each need their own remote, mouse or app. You get up, reach, or hunt for the right device. |
-| **What Orbit does** | Your watch becomes one controller hub. Point with your wrist to move a cursor, tap to click, type by voice or keyboard, and run media, volume and app shortcuts. |
-| **How it connects** | PC over Bluetooth LE. Phone over the Wear OS Data Layer (the phone app has `0 INTERNET` permissions). TV over your local Wi-Fi with ECDH P-256 and HMAC-SHA256. No cloud, no account, no sign-up. |
-| **Why you can trust it** | Every link is paired with a 6-digit code you approve on the watch. Control is one-way: the watch commands your devices, never the reverse. |
-
-### What you can do with it
-
-- **Air Mouse on PC and TV.** Move the cursor by pointing your wrist, tap to click, two-finger tap to right-click, hold to drag, rotate the bezel to scroll.
-- **Type from your wrist** straight into the focused input on your PC or TV.
-- **Run your PC.** Media keys, minimize or close all windows, lock the PC, launch any Start Menu app.
-- **Run your phone.** Media, volume, ringer, flashlight, find my phone, lock or unlock, app launcher, and recorded UI routines (SOS, Hide, Find Phone templates included).
-- **Remote your TV.** D-pad, OK, Back, Home, mute, bezel scrolling and pinned app shortcuts.
-- **One tile.** The `Orbit Shortcuts` tile gives quick-launch buttons for whichever devices are connected right now.
-
-### Potential
-
-Orbit is built around one idea: the watch sits in the center and any target device is a module around it. Four devices work today (watch, PC, phone, TV), they share one protocol and one theme, and the whole project is open source and written to be changed, including with AI coding assistants (see [section 8](#8-modifying-orbit-with-ai-or-building-from-source) and [`AI_GUIDE.md`](AI_GUIDE.md)).
+| Watch → Android TV | Watch Hub & Shortcuts Tile |
+| :---: | :---: |
+| ![Watch to Android TV](mockups/mockup-watch-tv.png) | ![Watch Hub and Orbit Shortcuts Tile](mockups/mockup-watch-experience.png) |
+| **Wi-Fi LAN (`ECDH + HMAC`)** · Floating Air Mouse, D-pad & Bezel Scroll | **Adaptive Split Hub & `Orbit Shortcuts` Tile** · Only shows connected devices |
 
 ---
 
@@ -59,12 +36,14 @@ Orbit is built around one idea: the watch sits in the center and any target devi
 
 ## 1. Who Is Around (Ecosystem & Architecture)
 
+![Orbit Multi-Device Ecosystem & Icons](icons/orbit-ecosystem-map.png)
+
 Orbit follows a strict **Watch-at-the-Center, One-Way Controller** architecture. Your smartwatch initiates actions toward target devices; target PCs, phones, and TVs never control your watch (they only return pairing status, app lists, text-entry results, battery state, and acknowledgements).
 
 | Device | Module | Binary | Link to Watch | Primary Capabilities |
 | --- | --- | --- | --- | --- |
 | **Galaxy Watch / Wear OS 3+** | `src/wearApp` | `binaries/watch/Orbit-Watch.apk` | Controller Hub | Adaptive split/tri dial, Air Mouse sensor pipeline, keyboard typing, `Orbit Shortcuts` Tile |
-| **Windows 10 / 11 PC** | `src/pcApp/OrbitPC` | `Orbit.exe` ([Releases](https://github.com/notdropkun/Orbit/releases/latest)) | **Direct Bluetooth LE (GATT)** | Win32 cursor/clicks/drag, Unicode typing, media keys, Close/Minimize/Lock, Start Menu app launcher |
+| **Windows 10 / 11 PC** | `src/pcApp/OrbitPC` | `binaries/windows/Orbit.exe` | **Direct Bluetooth LE (GATT)** | Win32 cursor/clicks/drag, Unicode typing, media keys, Close/Minimize/Lock, Start Menu app launcher |
 | **Android Phone** | `src/phoneApp` | `binaries/phone/Orbit-Phone.apk` | **Wear OS Data Layer** (`0 INTERNET`) | Media, volume/ringer/DND, flashlight, find phone, lock/unlock, installed app launcher, UI routines |
 | **Android TV / Google TV** | `src/tvApp` | `binaries/tv/Orbit-TV.apk` | **Local Wi-Fi** (`ECDH P-256 + HMAC-SHA256`) | Floating spatial Air Mouse cursor, node + gesture clicks, bezel scroll, D-pad, keyboard & TV app shortcuts |
 
@@ -92,22 +71,25 @@ Every app launcher icon, banner, Windows `.ico`, and Android action vector used 
 ## 3. Folder Layout
 
 ```text
-Orbit/
+open-source/
 ├── README.md                  # You are here — complete setup, usage, icons & AI dev guide
 ├── AI_GUIDE.md                # Quick-start AI prompt playbook & safe modification recipes
 ├── AGENTS.md                  # Engineering invariants & build/test gates for AI agents
+├── GEMINI.md                  # Points Gemini CLI to AGENTS.md
+├── .agents/skills/            # Project + official Android skills (orbit-*, testing, Compose)
 ├── .gitignore                 # Clean Git ignore for Android/Gradle/.NET/IDE/local config
 ├── installer/
-│   ├── OrbitSetup.exe         # Standalone Windows GUI installer: download from Releases (too large for git)
+│   ├── OrbitSetup.exe         # Standalone Windows GUI installer (+ optional ADB APK push)
 │   └── Install-All.ps1        # Interactive CLI setup script for PC + Watch + Phone + TV
 ├── binaries/                  # Ready-to-run builds (no compiler or SDK needed)
-│   ├── windows/Orbit.exe      # Download from Releases (too large for git)
+│   ├── windows/Orbit.exe
 │   ├── watch/Orbit-Watch.apk
 │   ├── phone/Orbit-Phone.apk
 │   └── tv/Orbit-TV.apk
 ├── icons/                     # PNGs, SVG vectors (icons/svg/), Windows .ico, & ecosystem diagram
-├── docs/                      # Detailed deep-dive guides & changelog
-└── src/                       # Full clean source code (shared, wearApp, phoneApp, tvApp, pcApp, connect-*.ps1)
+├── mockups/                   # Apple-style product hero & device showcase PNGs for README/GitHub
+├── docs/                      # Guides, architecture, changelog, maintainer logs (PROGRESS, TEST_REPORT, HANDOFF, PROJECT_CONTEXT, SKILLS) & design specs
+└── src/                       # Full clean source code (shared, wearApp, phoneApp, tvApp, pcApp, installer, connect-*.ps1)
 ```
 
 ---
@@ -115,7 +97,7 @@ Orbit/
 ## 4. Quick Installation (No Coding Tools Required)
 
 ### Option A — Windows Desktop GUI Installer (`OrbitSetup.exe`)
-Download **`OrbitSetup.exe`** (and `Orbit.exe`) from the [latest release](https://github.com/notdropkun/Orbit/releases/latest), put them in the `installer\` and `binaries\windows\` folders of the downloaded repo (or run `OrbitSetup.exe` on its own), then double-click **`OrbitSetup.exe`**:
+Double-click **`installer\OrbitSetup.exe`**:
 1. Installs `Orbit.exe` locally into `%LocalAppData%\Programs\Orbit\Orbit.exe`.
 2. Creates a **Start Menu** shortcut (`Orbit`) so Windows Search immediately finds and opens it.
 3. Optionally creates a **Desktop** shortcut (`Orbit`).
@@ -186,7 +168,7 @@ Ensure your Watch and Phone are already linked via Galaxy Wearable / Wear OS com
 ## 6. Complete Feature & Usage Guide
 
 ### Watch Hub & Quick Tile
-- **Hub Screen**: Opens with a crisp diagonal split (**Windows** / **Phone**, plus **Settings** gear). Once an Android TV is paired, it automatically switches to a tri-target dial (**PC**, **Phone**, **TV**, with **Settings** centered).
+- **Hub Screen**: Without a TV it shows two diagonal wedges (**PC** upper-left, **Phone** lower-right) and a small centre **Settings** circle. When a TV is paired or found it switches to four wedges (**PC** top, **Phone** right, **TV** bottom, **Settings** left). A found TV first shows a Pair/Later prompt, then the 6-digit Confirm code card.
 - **`Orbit Shortcuts` Tile**: Add Orbit from your watch's tile carousel. It dynamically displays up to **3 quick-launch buttons (`TV`, `Phone`, `PC`)** strictly for devices currently connected.
 
 ### Windows PC Control
@@ -196,14 +178,15 @@ Ensure your Watch and Phone are already linked via Galaxy Wearable / Wear OS com
 ### Air Mouse (PC & Android TV)
 Tap **Air Mouse** inside either the **Windows** or **Android TV** screen:
 - **Move Cursor**: Point naturally with your wrist (`GAME_ROTATION_VECTOR` horizon-stabilized mapping).
-- **Left Click**: Single-tap the watch touchpad — or enable **Dwell click** to hover steady for ~1s.
-- **Right Click**: Quick **two-finger tap** on the watch screen — or perform a crisp forearm roll when **Dwell click** is enabled.
+- **Left Click**: Single-tap the watch screen, or turn the bezel left.
+- **Right Click**: Quick **two-finger tap** on the watch screen, or turn the bezel right.
 - **Drag / Highlight Text**: **Two-finger press and hold** (~220 ms), drag with your wrist, then release.
 - **Center Cursor**: Tap **Center** to snap cursor back to screen center (`32768, 32768`).
-- **Rotary Bezel**: Rotate the watch bezel for **fine cursor nudging** on PC or **smooth vertical scrolling** on TV.
-- **Type Text (`Type`)**: Opens the watch keyboard (Gboard / voice dictation) and streams UTF-8 text chunks straight into the focused input box on PC or TV.
-- **Calibration**: Tap **Calibrate** for **Quick** or **Full (Top / Right / Center)** posture calibration stored across **3 slots**.
-- **Auto-Pause Protection**: Lowering your wrist / screen dim (`ON_PAUSE` / `ON_STOP`), `450 ms` startup grace, and strict `LinkState.Connected` link gating prevent unintended clicks on PC or TV.
+- **Round-screen scrolling**: Scroll the Air Mouse screen up or down to reach the corner buttons. Top and bottom padding gives every button room to move into the centre of the circle.
+- **Type Text (`Type`)**: Opens the watch keyboard (Gboard / voice dictation) and streams UTF-8 text chunks straight into the focused input box on PC (LAN when connected, else Bluetooth LE) or TV.
+- **Calibration**: Tap **Setup** for **Quick** or **Full** calibration stored across **3 slots** per device (PC and TV calibration are separate).
+- **Dwell and wrist-twist clicks are removed permanently** to prevent accidental right clicks.
+- **Auto-Pause Protection**: Lowering your wrist / screen dim (`ON_PAUSE` / `ON_STOP`) and strict `LinkState.Connected` link gating prevent unintended clicks on PC or TV.
 
 ### Android Phone Control
 - **Hardware & System Controls**: Media transport, Volume `+/-`, Ringer mode (`Normal` / `Vibrate` / `Silent`), Flashlight, Find Phone ring alert, Lock/Unlock screen, Close/Minimize apps, and Installed App Launcher.
@@ -212,7 +195,10 @@ Tap **Air Mouse** inside either the **Windows** or **Android TV** screen:
 ### Android TV Control
 - **D-Pad Remote**: Full D-pad navigation, `OK`, `Back`, `Home`, `Play/Pause`, `Mute`, and always-on physical **bezel scrolling** right on the remote screen.
 - **TV App Shortcuts**: Browse installed TV apps and pin favorites for quick launching.
-- **TV Air Mouse**: Uses top-down accessibility node hit-testing (`ACTION_CLICK`, `ACTION_SCROLL_FORWARD/BACKWARD`) with touch-gesture fallback for web browsers and non-Leanback apps.
+- **TV Air Mouse**: Uses an absolute spatial cursor overlay (`MOUSE_ABS` over encrypted local Wi-Fi) with clicking, drag, scroll, D-pad and main-thread text injection.
+
+### Watch Actions from PC or Phone
+Approve the PC or phone once on the watch under **Settings → Controller access**. The PC Watch Actions card and phone Watch actions card can then send these safe actions: **Ring watch**, **Stop ring**, **Mute/Unmute**, **Watch status**, **Open music**, **Timer 5 min**, **Media play/pause**, **Media next**, **Send text** and **Clean watch RAM**. **Clean watch RAM** kills background processes of user-installed apps, clears Orbit temp cache, runs garbage collection and reports free RAM; **Watch status** also shows free RAM. Actions are revocable and rate-limited.
 
 ### Themes & Audio Feedback
 In Watch **Settings**:
@@ -235,7 +221,7 @@ In Watch **Settings**:
 
 ## 8. Modifying Orbit with AI or Building from Source
 
-Whether you customize Orbit yourself or hand this repository to an AI coding assistant (**Claude**, **Codex**, **Gemini**, **Cursor**, **Antigravity**, **OpenCode**), everything needed is inside this repository.
+Whether you customize Orbit yourself or hand this repository to an AI coding assistant (**Claude**, **Codex**, **Gemini**, **Cursor**, **Antigravity**, **OpenCode**), everything needed is inside `open-source/`.
 
 ### Source Prerequisites
 - **Windows (`src/pcApp`)**: Windows 10/11 SDK + [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)

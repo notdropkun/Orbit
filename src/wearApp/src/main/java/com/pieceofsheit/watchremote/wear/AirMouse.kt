@@ -8,7 +8,6 @@ import android.hardware.SensorManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
-import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +21,9 @@ internal data class CalibrationUiState(
     val captured: Set<WristCalibStep>,
     val previewing: Boolean,
     val message: String? = null,
+    val absolute: Boolean = false,
+    val absoluteStep: CalibrationStep = CalibrationStep.CENTRE,
+    val absoluteCaptured: Set<CalibrationStep> = emptySet(),
 )
 
 /** Normalized 0..1 watch-screen position used by the live preview dot. */
@@ -41,8 +43,8 @@ internal class AirMouse(
     private val send: (ByteArray) -> Boolean,
     private val onError: () -> Unit,
     private val onCalibration: (WristCalibEvent) -> Unit,
-    private val onDwellClick: () -> Unit = {},
-    private val onTwistRightClick: () -> Unit = {},
+    private val absolute: Boolean = false,
+    private val onAbsoluteCalibration: (PointerCalibrationEvent) -> Unit = {},
 ) : SensorEventListener {
     private val sensorManager =
         context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -54,12 +56,10 @@ internal class AirMouse(
     private val activeSensor = rotationSensor ?: gyroSensor
 
     private val mapper = MouseMapper()
-    private val dwellDetector = DwellDetector().apply {
-        enabled = calibrationStore.isDwellEnabled()
-    }
-    private val twistRightDetector = WristTwistRightDetector().apply {
-        enabled = calibrationStore.isDwellEnabled()
-    }
+    private val absoluteStore = if (absolute) AirMouseCalibrationStore(context) else null
+    private val absolutePointer = AbsolutePointer(
+        absoluteStore?.load() ?: PointerCalibration(),
+    )
     private var profile = calibrationStore.load().sanitized()
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
@@ -67,14 +67,33 @@ internal class AirMouse(
     private val rotation = FloatArray(9)
     private val quatBuf = FloatArray(4)
 
+    @Volatile
+    private var sensitivityLevel = Sensitivity.NORMAL
+
+    @Volatile
+    private var absoluteWizard: PointerCalibrationWizard? = null
+    private var absolutePrevious: PointerCalibration? = null
+
+    private sealed interface AbsoluteWizardCommand {
+        data object Capture : AbsoluteWizardCommand
+        data object Back : AbsoluteWizardCommand
+        data class Reedit(val step: CalibrationStep) : AbsoluteWizardCommand
+    }
+
+    @Volatile
+    private var absoluteWizardCommand: AbsoluteWizardCommand? = null
+
+    private var hasPendingAbs = false
+    private var pendingAbsU = -1
+    private var pendingAbsV = -1
+    private var lastSentAbsU = -1
+    private var lastSentAbsV = -1
+
     private val _calibrationUi = MutableStateFlow<CalibrationUiState?>(null)
     val calibrationUi: StateFlow<CalibrationUiState?> = _calibrationUi.asStateFlow()
 
     private val _preview = MutableStateFlow<PointerPreview?>(null)
     val preview: StateFlow<PointerPreview?> = _preview.asStateFlow()
-
-    private val _dwellProgress = MutableStateFlow(0f)
-    val dwellProgress: StateFlow<Float> = _dwellProgress.asStateFlow()
 
     @Volatile
     private var running = false
@@ -94,11 +113,6 @@ internal class AirMouse(
     @Volatile
     private var wizardCommand: WizardCommand? = null
 
-    /** Rotary detents waiting to be sent on the sensor thread. */
-    @Volatile
-    private var pendingNudge = 0
-    private var nudgeVertical = false
-
     private var previewing = false
     private var previousProfile: WristProfile? = null
 
@@ -113,11 +127,13 @@ internal class AirMouse(
     private var previewX = 0.5f
     private var previewY = 0.5f
     private var sendErrorShown = false
-    private var armClickGrace = false
-    private var clickGraceStartMs = -1L
 
     fun start() {
         if (running) return
+        if (absolute && rotationSensor == null) {
+            onError()
+            return
+        }
         val sensor = activeSensor ?: run {
             onError()
             return
@@ -126,8 +142,9 @@ internal class AirMouse(
         frozen = false
         wizard = null
         wizardCommand = null
-        pendingNudge = 0
-        nudgeVertical = false
+        absoluteWizard = null
+        absoluteWizardCommand = null
+        absolutePrevious = null
         previewing = false
         previousProfile = null
         prevQuat = null
@@ -142,14 +159,14 @@ internal class AirMouse(
         previewY = 0.5f
         sendErrorShown = false
         applyProfileToMapper(calibrationStore.load().sanitized())
-        armClickGrace = true
-        clickGraceStartMs = -1L
-        val handsFree = calibrationStore.isDwellEnabled()
-        dwellDetector.enabled = handsFree
-        dwellDetector.reset(requireMove = true)
-        twistRightDetector.enabled = handsFree
-        twistRightDetector.reset()
-        _dwellProgress.value = 0f
+        clearPendingAbsolute()
+        lastSentAbsU = -1
+        lastSentAbsV = -1
+        if (absolute) {
+            absolutePointer.setCalibration(absoluteStore!!.load())
+            absolutePointer.rangeScale = Sensitivity.rangeScale(sensitivityLevel)
+            absolutePointer.clearAnchor()
+        }
         _calibrationUi.value = null
         _preview.value = null
 
@@ -164,22 +181,22 @@ internal class AirMouse(
         if (!running) return
         running = false
         frozen = false
-        armClickGrace = false
-        clickGraceStartMs = -1L
         wizard = null
         wizardCommand = null
-        pendingNudge = 0
+        absoluteWizard = null
+        absoluteWizardCommand = null
+        absolutePrevious = null
         previewing = false
         previousProfile = null
         prevQuat = null
         lastHorizonRight = null
         pendingDx = 0
         pendingDy = 0
+        clearPendingAbsolute()
+        lastSentAbsU = -1
+        lastSentAbsV = -1
         _calibrationUi.value = null
         _preview.value = null
-        dwellDetector.reset(requireMove = true)
-        twistRightDetector.reset()
-        _dwellProgress.value = 0f
         sensorManager.unregisterListener(this)
         handler?.removeCallbacksAndMessages(null)
         handler = null
@@ -188,16 +205,10 @@ internal class AirMouse(
     }
 
     fun setSensitivity(level: Int) {
-        mapper.sensitivity = Sensitivity.clamp(level)
-    }
-
-    fun isDwellEnabled(): Boolean = dwellDetector.enabled
-
-    fun setDwellEnabled(enabled: Boolean) {
-        calibrationStore.setDwellEnabled(enabled)
-        dwellDetector.enabled = enabled
-        twistRightDetector.enabled = enabled
-        _dwellProgress.value = 0f
+        val clamped = Sensitivity.clamp(level)
+        sensitivityLevel = clamped
+        mapper.sensitivity = clamped
+        absolutePointer.rangeScale = Sensitivity.rangeScale(clamped)
     }
 
     /** Pause cursor output cleanly before a touch click or keyboard entry. */
@@ -205,82 +216,89 @@ internal class AirMouse(
         frozen = true
         pendingDx = 0
         pendingDy = 0
-        dwellDetector.reset(requireMove = true)
-        twistRightDetector.reset()
-        _dwellProgress.value = 0f
+        clearPendingAbsolute()
     }
 
-    /** Resume immediately from the wrist's current pose without jumping. */
+    /** Resume immediately without re-anchoring the absolute pointer frame. */
     fun resume() {
         if (!running) return
         frozen = false
-        armClickGrace = true
-        clickGraceStartMs = -1L
         prevQuat = null
         pendingDx = 0
         pendingDy = 0
+        clearPendingAbsolute()
         mapper.reset()
-        dwellDetector.reset(requireMove = true)
-        twistRightDetector.reset()
-        _dwellProgress.value = 0f
     }
 
-    fun resumeFree() = resume()
-
-    /** Snap the Windows cursor to screen centre and reset the wrist frame. */
+    /** Snap the cursor to screen centre and re-anchor the wrist frame. */
     fun recenter() {
-        if (!running || wizard != null || previewing) return
+        if (!running || wizard != null || absoluteWizard != null || previewing) return
         frozen = false
         prevQuat = null
         lastHorizonRight = null
         pendingDx = 0
         pendingDy = 0
-        pendingNudge = 0
-        mapper.reset()
-        dwellDetector.reset(requireMove = true)
-        twistRightDetector.reset()
-        _dwellProgress.value = 0f
-        sendPacket(PcPacket.mouseAbsolute(32768, 32768))
-    }
-
-    /** Fine cursor nudge from the watch bezel along the last movement axis. */
-    fun nudge(steps: Int) {
-        if (!running || wizard != null || previewing || steps == 0) return
-        pendingNudge = (pendingNudge + steps).coerceIn(-MAX_PENDING_NUDGE, MAX_PENDING_NUDGE)
+        if (absolute) {
+            clearPendingAbsolute()
+            absolutePointer.clearAnchor()
+            lastSentAbsU = -1
+            lastSentAbsV = -1
+            if (sendPacket(PcPacket.mouseAbsolute(CENTRE, CENTRE))) {
+                lastSentAbsU = CENTRE
+                lastSentAbsV = CENTRE
+            }
+        } else {
+            mapper.reset()
+            sendPacket(PcPacket.mouseAbsolute(32768, 32768))
+        }
     }
 
     fun click(right: Boolean = false): Boolean {
-        if (wizard != null || previewing) return false
-        dwellDetector.reset(requireMove = true)
-        _dwellProgress.value = 0f
+        if (wizard != null || absoluteWizard != null || previewing) return false
         return sendPacket(PcPacket.click(right))
     }
 
     fun button(right: Boolean = false, down: Boolean): Boolean {
-        if (wizard != null || previewing) return false
-        dwellDetector.reset(requireMove = true)
-        _dwellProgress.value = 0f
+        if (wizard != null || absoluteWizard != null || previewing) return false
         return sendPacket(PcPacket.mouseButton(right = right, down = down))
     }
 
     fun startCalibration(mode: CalibrationMode) {
-        if (!running || wizard != null || previewing || rotationSensor == null) return
-        previousProfile = profile
-        wizard = WristCalibrationWizard(mode, profile)
-        wizardCommand = null
+        if (!running || wizard != null || absoluteWizard != null || previewing || rotationSensor == null) return
         frozen = false
         prevQuat = null
         pendingDx = 0
         pendingDy = 0
-        pendingNudge = 0
         lastPreviewMs = 0L
         lastUiMs = 0L
         previewX = 0.5f
         previewY = 0.5f
-        mapper.reset()
-        dwellDetector.reset(requireMove = true)
-        _dwellProgress.value = 0f
         _preview.value = null
+        if (absolute) {
+            absolutePrevious = absolutePointer.calibration
+            val next = PointerCalibrationWizard(mode, absolutePointer.calibration)
+            absoluteWizard = next
+            absoluteWizardCommand = null
+            clearPendingAbsolute()
+            _calibrationUi.value = CalibrationUiState(
+                mode = mode,
+                step = WristCalibStep.CENTRE,
+                stability = 0f,
+                captured = emptySet(),
+                previewing = false,
+                absolute = true,
+                absoluteStep = CalibrationStep.CENTRE,
+                absoluteCaptured = emptySet(),
+            )
+            mainHandler.post {
+                onAbsoluteCalibration(PointerCalibrationEvent.Step(CalibrationStep.CENTRE))
+            }
+            return
+        }
+        previousProfile = profile
+        wizard = WristCalibrationWizard(mode, profile)
+        wizardCommand = null
+        mapper.reset()
         _calibrationUi.value = CalibrationUiState(
             mode = mode,
             step = WristCalibStep.CENTRE,
@@ -294,11 +312,21 @@ internal class AirMouse(
     }
 
     fun captureCalibrationStep() {
+        if (absolute) {
+            if (absoluteWizard == null || previewing) return
+            absoluteWizardCommand = AbsoluteWizardCommand.Capture
+            return
+        }
         if (wizard == null || previewing) return
         wizardCommand = WizardCommand.Capture
     }
 
     fun backCalibrationStep() {
+        if (absolute) {
+            if (absoluteWizard == null || previewing) return
+            absoluteWizardCommand = AbsoluteWizardCommand.Back
+            return
+        }
         if (wizard == null || previewing) return
         wizardCommand = WizardCommand.Back
     }
@@ -308,7 +336,24 @@ internal class AirMouse(
         wizardCommand = WizardCommand.Reedit(step)
     }
 
+    fun reeditCalibrationStep(step: CalibrationStep) {
+        if (absoluteWizard == null || !previewing) return
+        absoluteWizardCommand = AbsoluteWizardCommand.Reedit(step)
+    }
+
     fun commitCalibration() {
+        if (absolute) {
+            if (absoluteWizard == null && !previewing) return
+            absoluteWizard = null
+            absoluteWizardCommand = null
+            previewing = false
+            absolutePrevious = null
+            absoluteStore?.save(absolutePointer.calibration)
+            clearPendingAbsolute()
+            _calibrationUi.value = null
+            _preview.value = null
+            return
+        }
         if (wizard == null && !previewing) return
         wizard = null
         wizardCommand = null
@@ -323,6 +368,21 @@ internal class AirMouse(
 
     fun restartCalibration() {
         val mode = _calibrationUi.value?.mode ?: return
+        if (absolute) {
+            if (absoluteWizard == null && !previewing) return
+            absoluteWizard = null
+            absoluteWizardCommand = null
+            previewing = false
+            absolutePrevious?.let {
+                absolutePointer.setCalibration(it)
+                absolutePointer.clearAnchor()
+            }
+            absolutePrevious = null
+            lastSentAbsU = -1
+            lastSentAbsV = -1
+            startCalibration(mode)
+            return
+        }
         if (wizard == null && !previewing) return
         wizard = null
         wizardCommand = null
@@ -333,6 +393,24 @@ internal class AirMouse(
     }
 
     fun cancelCalibration() {
+        if (absolute) {
+            if (absoluteWizard == null && !previewing) return
+            absoluteWizard = null
+            absoluteWizardCommand = null
+            previewing = false
+            absolutePrevious?.let {
+                absolutePointer.setCalibration(it)
+                absolutePointer.clearAnchor()
+            }
+            absolutePrevious = null
+            prevQuat = null
+            clearPendingAbsolute()
+            lastSentAbsU = -1
+            lastSentAbsV = -1
+            _calibrationUi.value = null
+            _preview.value = null
+            return
+        }
         if (wizard == null && !previewing) return
         wizard = null
         wizardCommand = null
@@ -350,15 +428,45 @@ internal class AirMouse(
     fun profileCalibration(slot: Int): WristProfile? =
         calibrationStore.loadProfile(slot)
 
-    fun activeProfileSlot(): Int = calibrationStore.activeSlot()
+    fun absoluteProfileCalibration(slot: Int): PointerCalibration? =
+        absoluteStore?.loadProfile(slot)
+
+    fun hasCalibrationProfile(slot: Int): Boolean =
+        if (absolute) absoluteStore?.hasProfile(slot) == true
+        else calibrationStore.loadProfile(slot) != null
+
+    fun profileSlotCount(): Int =
+        if (absolute) AirMouseCalibrationStore.SLOT_COUNT else WristCalibrationStore.SLOT_COUNT
+
+    fun activeProfileSlot(): Int =
+        if (absolute) absoluteStore?.activeSlot() ?: 0 else calibrationStore.activeSlot()
 
     fun selectProfileSlot(slot: Int) {
-        calibrationStore.setActiveSlot(slot)
+        if (absolute) absoluteStore?.setActiveSlot(slot) else calibrationStore.setActiveSlot(slot)
     }
 
     fun applyProfile(slot: Int) {
+        if (wizard != null || absoluteWizard != null || previewing) return
+        if (absolute) {
+            val loaded = absoluteStore?.loadProfile(slot) ?: return
+            absoluteStore.setActiveSlot(slot)
+            absolutePointer.setCalibration(loaded)
+            absolutePointer.rangeScale = Sensitivity.rangeScale(sensitivityLevel)
+            absolutePointer.clearAnchor()
+            frozen = false
+            prevQuat = null
+            pendingDx = 0
+            pendingDy = 0
+            clearPendingAbsolute()
+            lastSentAbsU = -1
+            lastSentAbsV = -1
+            if (sendPacket(PcPacket.mouseAbsolute(CENTRE, CENTRE))) {
+                lastSentAbsU = CENTRE
+                lastSentAbsV = CENTRE
+            }
+            return
+        }
         val loaded = calibrationStore.loadProfile(slot) ?: return
-        if (wizard != null || previewing) return
         calibrationStore.setActiveSlot(slot)
         applyProfileToMapper(loaded)
         frozen = false
@@ -366,7 +474,6 @@ internal class AirMouse(
         lastHorizonRight = null
         pendingDx = 0
         pendingDy = 0
-        pendingNudge = 0
         sendPacket(PcPacket.mouseAbsolute(32768, 32768))
     }
 
@@ -387,8 +494,6 @@ internal class AirMouse(
         if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
             if (frozen) return
             val (dx, dy) = mapper.onAngularVelocity(event.values[2], event.values[0], dtMs)
-            val rate = MotionMath.magnitude(event.values[0], event.values[1], event.values[2])
-            handleDwell(dx, dy, rate, nowMs)
             dispatchDelta(dx, dy, nowMs)
             return
         }
@@ -396,6 +501,10 @@ internal class AirMouse(
         SensorManager.getRotationMatrixFromVector(rotation, event.values)
         SensorManager.getQuaternionFromVector(quatBuf, event.values)
         val currQuat = MotionMath.fromSensorQuat(quatBuf) ?: return
+        if (absolute) {
+            handleAbsoluteSensor(rotation, currQuat, nowMs, dtMs)
+            return
+        }
 
         val activeWizard = wizard
         if (activeWizard != null) {
@@ -479,91 +588,27 @@ internal class AirMouse(
             }
         }
 
-        val clickGraceActive = if (armClickGrace) {
-            armClickGrace = false
-            clickGraceStartMs = nowMs
-            true
-        } else {
-            clickGraceStartMs >= 0L && nowMs - clickGraceStartMs < CLICK_GRACE_MS
-        }
-
-        if (!previewing && !clickGraceActive && horizon != null) {
-            val forward = horizon.first
-            val rollRate = worldWx * forward.x + worldWy * forward.y
-            val aimRate = MotionMath.magnitude(horizontal, vertical, 0f)
-            val twist = twistRightDetector.onFrame(rollRate, aimRate, dtMs, nowMs)
-            if (twist.clicked) {
-                pendingDx = 0
-                pendingDy = 0
-                mapper.reset()
-                dwellDetector.reset(requireMove = true)
-                _dwellProgress.value = 0f
-                if (sendPacket(PcPacket.click(right = true))) {
-                    mainHandler.post(onTwistRightClick)
-                }
-                return
-            }
-            if (twist.suppressCursor) {
-                pendingDx = 0
-                pendingDy = 0
-                dwellDetector.reset(requireMove = true)
-                if (_dwellProgress.value != 0f) _dwellProgress.value = 0f
-                return
-            }
-        }
-
         val (dx, dy) = mapper.onAngularVelocity(horizontal, vertical, dtMs)
         if (previewing) {
             previewX = (previewX + dx / 1100f).coerceIn(0f, 1f)
             previewY = (previewY + dy / 680f).coerceIn(0f, 1f)
             publishPreviewValue(nowMs)
-        } else if (!clickGraceActive) {
-            val rate = MotionMath.magnitude(wx, wy, wz)
-            handleDwell(dx, dy, rate, nowMs)
         }
         dispatchDelta(dx, dy, nowMs)
     }
 
-    private fun handleDwell(dx: Int, dy: Int, rate: Float, nowMs: Long) {
-        val update = dwellDetector.onFrame(dx, dy, rate, nowMs)
-        if (update.clicked) {
-            _dwellProgress.value = 0f
-            if (sendPacket(PcPacket.click(right = false))) {
-                mainHandler.post(onDwellClick)
-            }
-        } else if (abs(_dwellProgress.value - update.progress) >= 0.04f || update.progress == 0f) {
-            _dwellProgress.value = update.progress
-        }
-    }
-
     private fun dispatchDelta(dx: Int, dy: Int, nowMs: Long) {
         if (dx != 0 || dy != 0) {
-            if (abs(dx) + abs(dy) >= 2) nudgeVertical = abs(dy) > abs(dx)
             pendingDx = (pendingDx + dx).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             pendingDy = (pendingDy + dy).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-        }
-
-        val nudgeSteps = if (!previewing) pendingNudge else 0
-        if (nudgeSteps != 0) {
-            pendingNudge = 0
-            val delta = nudgeSteps * NUDGE_PX
-            if (nudgeVertical) {
-                pendingDy = (pendingDy + delta).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-            } else {
-                pendingDx = (pendingDx + delta).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-            }
         }
 
         if (nowMs - lastSendMs < SEND_INTERVAL_MS) return
         if (pendingDx == 0 && pendingDy == 0) return
         lastSendMs = nowMs
-        if (sendPacket(PcPacket.mouse(pendingDx, pendingDy))) {
-            pendingDx = 0
-            pendingDy = 0
-        } else {
-            pendingDx = 0
-            pendingDy = 0
-        }
+        sendPacket(PcPacket.mouse(pendingDx, pendingDy))
+        pendingDx = 0
+        pendingDy = 0
     }
 
     private fun publishPreviewValue(nowMs: Long) {
@@ -650,6 +695,211 @@ internal class AirMouse(
         }
     }
 
+    private fun clearPendingAbsolute() {
+        hasPendingAbs = false
+        pendingAbsU = -1
+        pendingAbsV = -1
+    }
+
+    private fun handleAbsoluteSensor(
+        rotation: FloatArray,
+        currQuat: Quat,
+        nowMs: Long,
+        dtMs: Long,
+    ) {
+        val activeWizard = absoluteWizard
+        if (activeWizard != null) {
+            val point = PointerGeometry.pointer(rotation)
+            if (point != null) activeWizard.onSample(point, nowMs)
+            val command = absoluteWizardCommand
+            if (command != null) {
+                absoluteWizardCommand = null
+                when (command) {
+                    AbsoluteWizardCommand.Capture -> {
+                        val result = activeWizard.capture(nowMs)
+                        if (result != null) handleAbsoluteCalibration(result)
+                    }
+                    AbsoluteWizardCommand.Back -> {
+                        val previous = activeWizard.back()
+                        if (previous != null) {
+                            _calibrationUi.update {
+                                it?.copy(
+                                    absoluteStep = previous,
+                                    absoluteCaptured = activeWizard.capturedSteps,
+                                    message = "Recapture ${previous.short}",
+                                )
+                            }
+                            mainHandler.post {
+                                onAbsoluteCalibration(PointerCalibrationEvent.Step(previous))
+                            }
+                        }
+                    }
+                    is AbsoluteWizardCommand.Reedit -> {
+                        if (activeWizard.reedit(command.step)) {
+                            previewing = false
+                            prevQuat = null
+                            clearPendingAbsolute()
+                            _calibrationUi.update {
+                                it?.copy(
+                                    absoluteStep = command.step,
+                                    absoluteCaptured = activeWizard.capturedSteps,
+                                    previewing = false,
+                                    message = "Recapture ${command.step.short}",
+                                )
+                            }
+                            mainHandler.post {
+                                onAbsoluteCalibration(PointerCalibrationEvent.Step(command.step))
+                            }
+                        }
+                    }
+                }
+            }
+            if (!previewing) {
+                publishAbsoluteCalibration(activeWizard, nowMs)
+                prevQuat = currQuat
+                return
+            }
+        }
+        if (frozen) {
+            prevQuat = currQuat
+            return
+        }
+
+        val pointer = PointerGeometry.pointer(rotation)
+        if (pointer == null) {
+            prevQuat = currQuat
+            return
+        }
+        prevQuat = currQuat
+        if (!absolutePointer.anchored) {
+            if (!absolutePointer.reanchor(pointer)) return
+            clearPendingAbsolute()
+        }
+
+        val (u, v) = absolutePointer.update(pointer, dtMs) ?: return
+        if (previewing) {
+            previewX = (u / 65535f).coerceIn(0f, 1f)
+            previewY = (v / 65535f).coerceIn(0f, 1f)
+            publishPreviewValue(nowMs)
+        }
+        dispatchAbsolute(u, v, nowMs)
+    }
+
+    private fun dispatchAbsolute(u: Int, v: Int, nowMs: Long) {
+        pendingAbsU = u
+        pendingAbsV = v
+        hasPendingAbs = true
+        if (nowMs - lastSendMs < SEND_INTERVAL_MS) return
+        if (lastSentAbsU == pendingAbsU && lastSentAbsV == pendingAbsV) {
+            hasPendingAbs = false
+            return
+        }
+        lastSendMs = nowMs
+        val targetU = pendingAbsU
+        val targetV = pendingAbsV
+        hasPendingAbs = false
+        if (sendPacket(PcPacket.mouseAbsolute(targetU, targetV))) {
+            lastSentAbsU = targetU
+            lastSentAbsV = targetV
+        }
+    }
+
+    private fun publishAbsoluteCalibration(wizard: PointerCalibrationWizard, nowMs: Long) {
+        if (nowMs - lastUiMs < UI_INTERVAL_MS) return
+        lastUiMs = nowMs
+        val stable = wizard.isStable(nowMs)
+        _calibrationUi.update { state ->
+            state?.copy(
+                stability = wizard.stability(nowMs),
+                absoluteCaptured = wizard.capturedSteps,
+                message = if (stable) null else state.message,
+            )
+        }
+    }
+
+    private fun handleAbsoluteCalibration(event: PointerCalibrationEvent) {
+        when (event) {
+            is PointerCalibrationEvent.Step -> {
+                _calibrationUi.update { state ->
+                    (state ?: CalibrationUiState(
+                        mode = CalibrationMode.FULL,
+                        step = WristCalibStep.CENTRE,
+                        stability = 0f,
+                        captured = emptySet(),
+                        previewing = false,
+                        absolute = true,
+                    )).copy(
+                        absoluteStep = event.step,
+                        stability = 0f,
+                        absoluteCaptured = absoluteWizard?.capturedSteps ?: emptySet(),
+                        previewing = false,
+                        message = null,
+                    )
+                }
+                mainHandler.post { onAbsoluteCalibration(event) }
+            }
+            is PointerCalibrationEvent.Done -> {
+                val result = event.result
+                absolutePointer.setCalibration(result.calibration)
+                absolutePointer.rangeScale = Sensitivity.rangeScale(sensitivityLevel)
+                absolutePointer.reanchor(result.neutral)
+                previewing = true
+                prevQuat = null
+                clearPendingAbsolute()
+                lastSentAbsU = -1
+                lastSentAbsV = -1
+                lastSendMs = 0L
+                lastPreviewMs = 0L
+                previewX = 0.5f
+                previewY = 0.5f
+                _preview.value = PointerPreview(0.5f, 0.5f)
+                _calibrationUi.update { state ->
+                    (state ?: CalibrationUiState(
+                        mode = CalibrationMode.FULL,
+                        step = WristCalibStep.CENTRE,
+                        stability = 0f,
+                        captured = emptySet(),
+                        previewing = true,
+                        absolute = true,
+                    )).copy(
+                        absolute = true,
+                        previewing = true,
+                        stability = 1f,
+                        absoluteCaptured = absoluteWizard?.capturedSteps ?: emptySet(),
+                        message = null,
+                    )
+                }
+                mainHandler.post { onAbsoluteCalibration(event) }
+            }
+            is PointerCalibrationEvent.Unstable -> {
+                val message = if (event.spreadDeg.isFinite()) {
+                    "Hold still (%.1f° off)".format(event.spreadDeg)
+                } else {
+                    "Hold still, then tap Capture"
+                }
+                _calibrationUi.update { it?.copy(message = message) }
+            }
+            is PointerCalibrationEvent.Failed -> {
+                absoluteWizard = null
+                absoluteWizardCommand = null
+                previewing = false
+                absolutePrevious?.let {
+                    absolutePointer.setCalibration(it)
+                    absolutePointer.rangeScale = Sensitivity.rangeScale(sensitivityLevel)
+                }
+                absolutePrevious = null
+                absolutePointer.clearAnchor()
+                prevQuat = null
+                clearPendingAbsolute()
+                lastSentAbsU = -1
+                lastSentAbsV = -1
+                _calibrationUi.value = null
+                _preview.value = null
+                mainHandler.post { onAbsoluteCalibration(event) }
+            }
+        }
+    }
+
     private fun sendPacket(packet: ByteArray): Boolean {
         val sent = send(packet)
         if (sent) {
@@ -668,8 +918,6 @@ internal class AirMouse(
         const val SEND_INTERVAL_MS = 16L
         const val PREVIEW_INTERVAL_MS = 33L
         const val UI_INTERVAL_MS = 80L
-        const val CLICK_GRACE_MS = 450L
-        const val NUDGE_PX = 3
-        const val MAX_PENDING_NUDGE = 8
+        const val CENTRE = 32768
     }
 }

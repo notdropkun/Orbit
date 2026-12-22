@@ -4,12 +4,25 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.min
-import kotlin.math.tan
 
 enum class HubTarget { Windows, Android, Tv, Settings, None }
 
+/**
+ * Hub geometry.
+ *
+ * Without a TV: one diagonal slash (bottom-left to top-right) splits the circle
+ * into PC (upper-left) and Phone (lower-right); the small centre circle opens
+ * Settings.
+ *
+ * With a TV discovered or paired: an X splits the circle into four wedges:
+ * PC top, Android right, TV bottom, Settings left.
+ */
 object HubHitTest {
-    private val SLASH_RADIANS = 35.0 * PI / 180.0
+    const val OUTER_RADIUS_FRACTION = 0.49f
+    const val CENTER_RADIUS_FRACTION = 0.085f
+
+    fun centerRadius(width: Float, height: Float): Float =
+        if (width <= 0f || height <= 0f) 0f else min(width, height) * CENTER_RADIUS_FRACTION
 
     fun target(
         x: Float,
@@ -19,28 +32,24 @@ object HubHitTest {
         hasTv: Boolean = false,
     ): HubTarget {
         if (width <= 0f || height <= 0f) return HubTarget.None
-        val centerX = width / 2f
-        val centerY = height / 2f
-        val radius = min(width, height) * 0.49f
-        val dist = hypot(x - centerX, y - centerY)
+        if (x < 0f || y < 0f || x > width || y > height) return HubTarget.None
+        val dx = x - width / 2f
+        val dy = y - height / 2f
+        val dist = hypot(dx, dy)
+        val radius = min(width, height) * OUTER_RADIUS_FRACTION
         if (dist > radius) return HubTarget.None
 
         if (!hasTv) {
-            val gearX = width / 2f
-            val gearY = height * 0.93f
-            if (hypot(x - gearX, y - gearY) <= width * 0.09f) return HubTarget.Settings
-
-            val lineY = centerY - (x - centerX) * tan(SLASH_RADIANS).toFloat()
-            return if (y < lineY) HubTarget.Windows else HubTarget.Android
+            if (dist <= centerRadius(width, height)) return HubTarget.Settings
+            return if (dx + dy < 0f) HubTarget.Windows else HubTarget.Android
         }
 
-        // 3-slice pie mode (left = Computer, right = Android, lower = TV, center = Settings).
-        if (dist <= radius * 0.24f) return HubTarget.Settings
-        val angleDeg = atan2(y - centerY, x - centerX) * 180.0 / PI
+        val angle = atan2(dy, dx) * 180.0 / PI
         return when {
-            angleDeg in 32.0..148.0 -> HubTarget.Tv
-            angleDeg > 148.0 || angleDeg < -90.0 -> HubTarget.Windows
-            else -> HubTarget.Android
+            angle >= -135.0 && angle < -45.0 -> HubTarget.Windows
+            angle >= -45.0 && angle < 45.0 -> HubTarget.Android
+            angle >= 45.0 && angle < 135.0 -> HubTarget.Tv
+            else -> HubTarget.Settings
         }
     }
 }

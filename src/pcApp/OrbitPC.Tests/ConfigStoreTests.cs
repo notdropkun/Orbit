@@ -51,4 +51,17 @@ public class ConfigStoreTests
         Assert.Equal(2, loaded.Sensitivity);
         Assert.True(loaded.Paired);
     }
+
+    [Fact]
+    public void RoundTripsPcNameAndKeepsMissingAsNull()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"orbit-{Guid.NewGuid():N}.json");
+        var store = new ConfigStore(path);
+        store.Save(new OrbitConfig { PcName = "Desk PC", WatchName = "Watch6" });
+        Assert.Equal("Desk PC", store.Load().PcName);
+
+        File.WriteAllText(path, """{"WatchName":"Old","TokenHex":"abc"}""");
+        Assert.Null(store.Load().PcName);
+        Assert.Equal("Old", store.Load().WatchName);
+    }
 }

@@ -227,6 +227,13 @@ internal class AbsolutePointer(calibration: PointerCalibration) {
         return true
     }
 
+    /** Drop the neutral frame so the next sample re-anchors at the current pose. */
+    fun clearAnchor() {
+        frame = null
+        resetFilters()
+        held = CENTRE to CENTRE
+    }
+
     fun resetFilters() {
         filterYaw.reset()
         filterPitch.reset()

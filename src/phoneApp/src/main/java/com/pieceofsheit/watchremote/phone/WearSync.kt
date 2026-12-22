@@ -18,6 +18,12 @@ suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine { continu
     addOnFailureListener { continuation.resumeWithException(it) }
 }
 
+/** For Task<Void> calls whose success payload is null. */
+suspend fun Task<Void>.awaitCompletion() = suspendCancellableCoroutine<Unit> { continuation ->
+    addOnSuccessListener { continuation.resume(Unit) }
+    addOnFailureListener { continuation.resumeWithException(it) }
+}
+
 object WearSync {
     suspend fun watchNodes(context: Context): List<Node> {
         val capability = runCatching {
@@ -52,8 +58,8 @@ object WearSync {
     }
 
     suspend fun isAuthorizedWatchNode(context: Context, nodeId: String): Boolean {
-        val nodes = watchNodes(context)
-        return nodes.isEmpty() || nodes.any { it.id == nodeId }
+        if (nodeId.isBlank()) return false
+        return watchNodes(context).any { it.id == nodeId }
     }
 
     suspend fun pushRoutines(context: Context) {
@@ -76,5 +82,10 @@ object WearSync {
 
     suspend fun requestWatchBattery(context: Context) {
         sendToWatches(context, Paths.BATTERY_REQUEST, ByteArray(0))
+    }
+
+    suspend fun pushStatus(context: Context) {
+        val status = PhoneStatusProvider.build(context)
+        sendToWatches(context, Paths.STATUS, status.toJson().toByteArray(Charsets.UTF_8))
     }
 }

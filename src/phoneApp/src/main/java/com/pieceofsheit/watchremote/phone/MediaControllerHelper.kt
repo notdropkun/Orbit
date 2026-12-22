@@ -3,10 +3,12 @@ package com.pieceofsheit.watchremote.phone
 import android.content.ComponentName
 import android.content.Context
 import android.media.AudioManager
+import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.view.KeyEvent
+import com.pieceofsheit.watchremote.shared.NowPlaying
 import com.pieceofsheit.watchremote.shared.StepType
 
 object MediaControllerHelper {
@@ -28,6 +30,28 @@ object MediaControllerHelper {
 
     fun isPlaying(context: Context): Boolean =
         activeController(context)?.playbackState?.state == PlaybackState.STATE_PLAYING
+
+    fun nowPlaying(context: Context): NowPlaying? {
+        val controller = activeController(context) ?: return null
+        return runCatching {
+            val metadata = controller.metadata
+            val description = metadata?.description
+            val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                ?: description?.title?.toString()
+                ?: description?.description?.toString()
+                ?: return null
+            if (title.isBlank()) return null
+            val artist = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                ?: description?.subtitle?.toString()
+            NowPlaying(
+                title = title,
+                artist = artist?.takeIf { it.isNotBlank() },
+                playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING,
+                source = "phone",
+                packageName = controller.packageName,
+            )
+        }.getOrNull()
+    }
 
     /** Returns true when an active media session handled the command. */
     @Suppress("DEPRECATION")

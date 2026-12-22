@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WifiTvClient.init(applicationContext)
+        WifiPcClient.init(applicationContext)
         val styleStore = OrbitStyleStore(applicationContext)
         setContent {
             var uiStyle by remember { mutableStateOf(styleStore.style) }
@@ -84,13 +85,22 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        // Keep the GATT server alive while the watch screen sleeps. Stopping it
+        // here tore down the PC link and forced a re-pair every time the watch
+        // dimmed. The server is released in onDestroy, and the PC client keeps
+        // retrying while the app process is alive.
+        WifiTvClient.stopDiscovery()
+        WifiPcClient.stopDiscovery()
+        OrbitTiles.requestUpdate(applicationContext)
+        super.onStop()
+    }
+
+    override fun onDestroy() {
         if (bleStarted) {
             bleStarted = false
             BleServer.stop()
         }
-        WifiTvClient.stopDiscovery()
-        OrbitTiles.requestUpdate(applicationContext)
-        super.onStop()
+        super.onDestroy()
     }
 
     private fun startBle() {
@@ -102,14 +112,6 @@ class MainActivity : ComponentActivity() {
     private fun handleRoute(intent: Intent?) {
         val route = QuickRouteParser.parse(intent?.dataString)
             ?: QuickRouteParser.parse(intent?.getStringExtra("orbit_route"))
-        requestedScreen.value = when (route) {
-            QuickRoute.Hub -> OrbitScreen.Hub
-            QuickRoute.Windows -> OrbitScreen.Windows
-            QuickRoute.Android -> OrbitScreen.Android
-            QuickRoute.AirMouse -> OrbitScreen.AirMouse
-            QuickRoute.Tv -> OrbitScreen.Tv
-            QuickRoute.TvAirMouse -> OrbitScreen.AirMouseTv
-            else -> null
-        }
+        requestedScreen.value = route?.let { OrbitRoutes.screenFor(it) }
     }
 }

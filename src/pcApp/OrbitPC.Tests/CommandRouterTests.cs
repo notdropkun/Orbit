@@ -69,6 +69,32 @@ public class CommandRouterTests
     }
 
     [Fact]
+    public void RoutesFindPcOnlyWhenTheHandlerIsWired()
+    {
+        var found = false;
+        var router = new CommandRouter(
+            playPause: () => { },
+            next: () => { },
+            previous: () => { },
+            closeAll: () => 0,
+            minimizeAll: () => { },
+            lockPc: () => { },
+            findPc: () => found = true);
+
+        Assert.True(router.Handle(PcCommands.FindPc));
+        Assert.True(found);
+
+        var withoutHandler = new CommandRouter(
+            playPause: () => { },
+            next: () => { },
+            previous: () => { },
+            closeAll: () => 0,
+            minimizeAll: () => { },
+            lockPc: () => { });
+        Assert.False(withoutHandler.Handle(PcCommands.FindPc));
+    }
+
+    [Fact]
     public void FiltersNonLaunchableEntriesAndChunksAppsJson()
     {
         Assert.True(OrbitPC.Windows.PcAppRegistry.IsLaunchableCandidate("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"));

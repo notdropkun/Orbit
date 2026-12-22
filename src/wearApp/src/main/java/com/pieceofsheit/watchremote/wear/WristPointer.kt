@@ -4,7 +4,6 @@ import android.content.Context
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.sqrt
 
 enum class WristCalibStep(val short: String, val prompt: String) {
@@ -304,164 +303,16 @@ internal class WristCalibrationWizard(
     }
 }
 
-internal data class DwellUpdate(val progress: Float, val clicked: Boolean)
-
-/**
- * Triggers a hands-free left click when the wrist slows cleanly onto a target.
- *
- * Requires at least [rearmMovePx] of movement after startup or after a click
- * before arming, preventing accidental clicks while resting at screen centre or
- * repeatedly clicking the same target.
- */
-internal class DwellDetector(
-    private val holdMs: Long = 950L,
-    private val maxDriftPx: Float = 6f,
-    private val rearmMovePx: Float = 18f,
-    private val maxRateRadPerSec: Float = 0.20f,
-) {
-    var enabled: Boolean = true
-        set(value) {
-            if (field == value) return
-            field = value
-            reset(requireMove = true)
-        }
-
-    private var armed = false
-    private var rearmDistance = 0f
-    private var dwellStartMs = 0L
-    private var drift = 0f
-
-    fun reset(requireMove: Boolean = true) {
-        armed = !requireMove
-        rearmDistance = 0f
-        dwellStartMs = 0L
-        drift = 0f
-    }
-
-    fun onFrame(dx: Int, dy: Int, rateMagRadPerSec: Float, nowMs: Long): DwellUpdate {
-        if (!enabled) return DwellUpdate(0f, false)
-        val step = hypot(dx.toFloat(), dy.toFloat())
-        if (!armed) {
-            if (step > 0f) {
-                rearmDistance += step
-                if (rearmDistance >= rearmMovePx) {
-                    armed = true
-                    dwellStartMs = 0L
-                    drift = 0f
-                }
-            }
-            return DwellUpdate(0f, false)
-        }
-
-        val nextDrift = drift + step
-        if (rateMagRadPerSec > maxRateRadPerSec || nextDrift > maxDriftPx) {
-            dwellStartMs = 0L
-            drift = 0f
-            return DwellUpdate(0f, false)
-        }
-
-        drift = nextDrift
-        if (dwellStartMs == 0L) {
-            dwellStartMs = nowMs
-            return DwellUpdate(0f, false)
-        }
-
-        val elapsed = (nowMs - dwellStartMs).coerceAtLeast(0L)
-        if (elapsed >= holdMs) {
-            reset(requireMove = true)
-            return DwellUpdate(1f, true)
-        }
-        return DwellUpdate((elapsed.toFloat() / holdMs).coerceIn(0f, 1f), false)
-    }
-}
-
-internal data class TwistUpdate(val clicked: Boolean, val suppressCursor: Boolean)
-
-/**
- * Detects a crisp, intentional forearm roll (twist around the watch's forward
- * horizon axis, orthogonal to both horizontal yaw and vertical pitch) for
- * hands-free right-click, suppressing cursor movement during the roll and return
- * stroke so the pointer stays parked on the target.
- */
-internal class WristTwistRightDetector(
-    private val speedThreshold: Float = 4.0f,
-    private val minAngle: Float = 0.34f,
-    private val dominanceRatio: Float = 2.1f,
-    private val suppressSpeed: Float = 2.2f,
-    private val cooldownMs: Long = 900L,
-    private val rearmSpeed: Float = 0.7f,
-    private val rearmNeutralMs: Long = 160L,
-) {
-    var enabled: Boolean = true
-        set(value) {
-            if (field == value) return
-            field = value
-            reset()
-        }
-
-    private var armed = true
-    private var travel = 0f
-    private var lastTriggerMs = -1L
-    private var neutralSinceMs = -1L
-
-    fun reset() {
-        armed = true
-        travel = 0f
-        lastTriggerMs = -1L
-        neutralSinceMs = -1L
-    }
-
-    fun onFrame(
-        rollRate: Float,
-        aimRate: Float,
-        dtMs: Long,
-        nowMs: Long,
-    ): TwistUpdate {
-        if (!enabled) return TwistUpdate(clicked = false, suppressCursor = false)
-        val absRoll = abs(rollRate)
-        if (lastTriggerMs >= 0L && nowMs - lastTriggerMs < cooldownMs) {
-            travel = 0f
-            return TwistUpdate(
-                clicked = false,
-                suppressCursor = absRoll >= suppressSpeed || nowMs - lastTriggerMs < POST_CLICK_FREEZE_MS,
-            )
-        }
-
-        if (absRoll < rearmSpeed) {
-            if (neutralSinceMs < 0L) neutralSinceMs = nowMs
-            if (nowMs - neutralSinceMs >= rearmNeutralMs) armed = true
-            travel = 0f
-            return TwistUpdate(clicked = false, suppressCursor = false)
-        }
-        neutralSinceMs = -1L
-
-        val dominant = absRoll >= speedThreshold && absRoll >= aimRate * dominanceRatio
-        val suppress = absRoll >= suppressSpeed && absRoll >= aimRate * 1.4f
-        if (!armed || !dominant) {
-            travel *= 0.6f
-            return TwistUpdate(clicked = false, suppressCursor = suppress)
-        }
-
-        if (travel * rollRate < 0f) travel = 0f
-        travel += rollRate * (dtMs.coerceIn(1L, 100L) / 1000f)
-        if (abs(travel) < minAngle) {
-            return TwistUpdate(clicked = false, suppressCursor = true)
-        }
-
-        armed = false
-        lastTriggerMs = nowMs
-        travel = 0f
-        return TwistUpdate(clicked = true, suppressCursor = true)
-    }
-
-    private companion object {
-        const val POST_CLICK_FREEZE_MS = 220L
-    }
-}
-
 internal class WristCalibrationStore(context: Context) {
     private val prefs = context.applicationContext
-        .getSharedPreferences("orbit_settings", Context.MODE_PRIVATE)
+        .getSharedPreferences(
+            CalibrationStoreKeys.prefsFor(CalibrationTarget.PC),
+            Context.MODE_PRIVATE,
+        )
+
+    init {
+        CalibrationMigration.ensureMigrated(context, CalibrationTarget.PC)
+    }
 
     fun load(): WristProfile = loadProfile(activeSlot()) ?: WristProfile()
 
@@ -469,10 +320,13 @@ internal class WristCalibrationStore(context: Context) {
         saveProfile(activeSlot(), profile)
     }
 
-    fun activeSlot(): Int = prefs.getInt(KEY_ACTIVE_SLOT, 0).coerceIn(0, SLOT_COUNT - 1)
+    fun activeSlot(): Int = prefs.getInt(CalibrationStoreKeys.activeSlotKey(CalibrationTarget.PC), 0)
+        .coerceIn(0, SLOT_COUNT - 1)
 
     fun setActiveSlot(slot: Int) {
-        prefs.edit().putInt(KEY_ACTIVE_SLOT, slot.coerceIn(0, SLOT_COUNT - 1)).apply()
+        prefs.edit()
+            .putInt(CalibrationStoreKeys.activeSlotKey(CalibrationTarget.PC), slot.coerceIn(0, SLOT_COUNT - 1))
+            .apply()
     }
 
     fun loadProfile(slot: Int): WristProfile? {
@@ -505,20 +359,12 @@ internal class WristCalibrationStore(context: Context) {
         prefs.edit().putString(profileKey(slot), encoded).apply()
     }
 
-    fun isDwellEnabled(): Boolean = prefs.getBoolean(KEY_DWELL_ENABLED, true)
-
-    fun setDwellEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_DWELL_ENABLED, enabled).apply()
-    }
-
-    private fun profileKey(slot: Int) = "$KEY_PREFIX${slot.coerceIn(0, SLOT_COUNT - 1)}"
+    private fun profileKey(slot: Int) =
+        CalibrationStoreKeys.profileKey(CalibrationTarget.PC, slot)
 
     companion object {
         const val SLOT_COUNT = 3
         private const val VERSION = 1
         private const val FIELD_COUNT = 8
-        private const val KEY_PREFIX = "wrist_profile_"
-        private const val KEY_ACTIVE_SLOT = "wrist_active_profile"
-        private const val KEY_DWELL_ENABLED = "air_mouse_dwell_enabled"
     }
 }

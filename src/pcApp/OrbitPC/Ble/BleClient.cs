@@ -1,3 +1,5 @@
+using System.Globalization;
+using OrbitPC.Config;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
@@ -29,6 +31,7 @@ public sealed class BleClient
     private TaskCompletionSource<bool>? _approval;
     private string? _tokenHex;
     private string? _watchName;
+    private string _pcName = Environment.MachineName;
     private volatile bool _tokenRejected;
     private volatile bool _ackFailureLogged;
     private volatile bool _radioOffLogged;
@@ -54,18 +57,21 @@ public sealed class BleClient
     public event Action<bool>? ClickReceived;
     public event Action<int, int>? AbsoluteMouseReceived;
     public event Action<bool, bool>? MouseButtonReceived;
+    public event Action<int>? WheelReceived;
     public event Action<TextChunk>? TextChunkReceived;
     public event Action<string>? CommandReceived;
     public event Action<int>? PairingCodeReceived;
     public event Action? PairApproved;
     public event Action? PairRejected;
     public event Action<int, int, bool>? Heartbeat;
+    public event Action<string>? WatchNameLearned;
 
-    public async Task StartAsync(string? tokenHex, string? watchName)
+    public async Task StartAsync(string? tokenHex, string? watchName, string? pcName = null)
     {
         await StopAsync();
         _tokenHex = tokenHex;
         _watchName = watchName;
+        _pcName = DeviceNameRules.Display(pcName, Environment.MachineName);
         _tokenRejected = false;
         _cts = new CancellationTokenSource();
         _loop = RunAsync(_cts.Token);
@@ -334,7 +340,7 @@ public sealed class BleClient
                 return false;
             }
 
-            var packet = BleProtocol.PairRequest(_tokenHex!, Environment.MachineName);
+            var packet = BleProtocol.PairRequest(_tokenHex!, _pcName);
             if (!await link.WriteAsync(packet))
             {
                 Log.Write("BLE pair request write failed.");
@@ -362,7 +368,6 @@ public sealed class BleClient
 
     private async Task<ulong?> FindAddressAsync(CancellationToken token)
     {
-        var service = new Guid(PcUuid.Service);
         var found = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
         var watcher = new BluetoothLEAdvertisementWatcher
         {
@@ -370,11 +375,8 @@ public sealed class BleClient
         };
         watcher.Received += (_, args) =>
         {
-            var name = args.Advertisement.LocalName;
-            var matches = string.IsNullOrEmpty(_watchName)
-                ? args.Advertisement.ServiceUuids.Contains(service)
-                : string.Equals(name, _watchName, StringComparison.OrdinalIgnoreCase);
-            if (matches) found.TrySetResult(args.BluetoothAddress);
+            if (BleProtocol.MatchesOrbitService(args.Advertisement.ServiceUuids))
+                found.TrySetResult(args.BluetoothAddress);
         };
 
         watcher.Start();
@@ -398,7 +400,7 @@ public sealed class BleClient
             await _writeGate.WaitAsync();
             try
             {
-                if (!await link.WriteAsync(BleProtocol.HeartbeatAck()) && !_ackFailureLogged)
+                if (!await link.WriteAsync(BleProtocol.HeartbeatAck(_pcName)) && !_ackFailureLogged)
                 {
                     _ackFailureLogged = true;
                     Log.Write("BLE heartbeat acknowledgement write failed.");
@@ -468,6 +470,10 @@ public sealed class BleClient
                 var (right, down) = BleProtocol.ParseMouseButton(packet);
                 MouseButtonReceived?.Invoke(right, down);
                 break;
+            case PcOpcode.MouseWheel:
+                if (State != LinkState.Connected) return;
+                WheelReceived?.Invoke(BleProtocol.ParseMouseWheel(packet));
+                break;
             case PcOpcode.TextChunk:
                 if (State != LinkState.Connected) return;
                 TextChunkReceived?.Invoke(BleProtocol.ParseTextChunk(packet));
@@ -501,10 +507,17 @@ public sealed class BleClient
                 _lastHeartbeatMs = Environment.TickCount64;
                 if (packet.Payload.Length >= 3)
                 {
+                    var heartbeat = BleProtocol.ParseWatchHeartbeat(packet);
                     Heartbeat?.Invoke(
-                        packet.Payload[0],
-                        packet.Payload[1],
-                        (packet.Payload[2] & 1) == 1);
+                        heartbeat.Sensitivity,
+                        heartbeat.BatteryPercent,
+                        heartbeat.Charging);
+                    if (!string.IsNullOrWhiteSpace(heartbeat.WatchName) &&
+                        !string.Equals(heartbeat.WatchName, _watchName, StringComparison.Ordinal))
+                    {
+                        _watchName = heartbeat.WatchName;
+                        WatchNameLearned?.Invoke(heartbeat.WatchName);
+                    }
                 }
                 _ = AckHeartbeatAsync();
                 break;

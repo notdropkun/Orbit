@@ -55,11 +55,12 @@ object UiColors {
 fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
 fun Context.sectionTitle(text: String): TextView = TextView(this).apply {
-    this.text = text
-    textSize = 14f
-    setTextColor(UiColors.ACCENT)
+    this.text = text.uppercase()
+    textSize = 10.5f
+    letterSpacing = 0.12f
+    setTextColor(UiColors.MUTED)
     setTypeface(typeface, Typeface.BOLD)
-    setPadding(dp(4), dp(22), 0, dp(8))
+    setPadding(dp(4), dp(24), 0, dp(10))
 }
 
 fun Context.bodyText(text: String): TextView = TextView(this).apply {
@@ -78,14 +79,13 @@ fun Context.mutedText(text: String): TextView = TextView(this).apply {
 
 fun Context.card(): LinearLayout = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
-    setPadding(dp(18), dp(18), dp(18), dp(18))
+    setPadding(dp(16), dp(16), dp(16), dp(16))
     background = GradientDrawable().apply {
-        orientation = GradientDrawable.Orientation.TOP_BOTTOM
-        colors = intArrayOf(UiColors.BG_ELEVATED, UiColors.SURFACE)
+        setColor(UiColors.SURFACE)
         cornerRadius = dp(18).toFloat()
         setStroke(dp(1), UiColors.OUTLINE)
     }
-    elevation = dp(4).toFloat()
+    elevation = 0f
     layoutParams = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -94,18 +94,18 @@ fun Context.card(): LinearLayout = LinearLayout(this).apply {
 
 fun Context.heroCard(): LinearLayout = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
-    setPadding(dp(18), dp(18), dp(18), dp(18))
+    setPadding(dp(18), dp(18), dp(18), dp(16))
     background = GradientDrawable().apply {
         orientation = GradientDrawable.Orientation.TL_BR
         colors = intArrayOf(UiColors.ACCENT_DARK, UiColors.SURFACE)
-        cornerRadius = dp(20).toFloat()
-        setStroke(dp(1), ColorUtils.setAlphaComponent(UiColors.ACCENT, 64))
+        cornerRadius = dp(22).toFloat()
+        setStroke(dp(1), ColorUtils.setAlphaComponent(UiColors.ACCENT, 88))
     }
-    elevation = dp(6).toFloat()
+    elevation = 0f
     layoutParams = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT,
-    ).apply { bottomMargin = dp(14) }
+    ).apply { bottomMargin = dp(10) }
 }
 
 private fun View.attachSpatialPress() {
@@ -136,21 +136,21 @@ fun Context.tileButton(
 ): MaterialButton = MaterialButton(this).apply {
     text = label
     isAllCaps = false
-    textSize = 13f
+    textSize = 12.5f
     gravity = Gravity.CENTER
     setTextColor(UiColors.TEXT)
     setIconResource(icon)
     iconTint = ColorStateList.valueOf(UiColors.ACCENT)
     iconGravity = MaterialButton.ICON_GRAVITY_TOP
-    iconPadding = dp(6)
-    backgroundTintList = ColorStateList.valueOf(UiColors.SURFACE_VARIANT)
+    iconPadding = dp(7)
+    backgroundTintList = ColorStateList.valueOf(UiColors.SURFACE)
     strokeWidth = dp(1)
     strokeColor = ColorStateList.valueOf(UiColors.OUTLINE)
-    cornerRadius = dp(18)
+    cornerRadius = dp(16)
     insetTop = 0
     insetBottom = 0
     minHeight = dp(78)
-    setPadding(dp(8), dp(10), dp(8), dp(10))
+    setPadding(dp(8), dp(11), dp(8), dp(11))
     attachSpatialPress()
     setOnClickListener {
         OrbitSoundEngine.play(context, OrbitCue.TAP, 0.25f)
@@ -338,4 +338,38 @@ fun TextView.bold(size: Float = 15f) {
     textSize = size
     setTextColor(UiColors.TEXT)
     setTypeface(typeface, Typeface.BOLD)
+}
+
+fun Context.roundedPanel(
+    color: Int = UiColors.SURFACE,
+    radiusDp: Int = 16,
+    strokeColor: Int? = UiColors.OUTLINE,
+): GradientDrawable = GradientDrawable().apply {
+    setColor(color)
+    cornerRadius = dp(radiusDp).toFloat()
+    strokeColor?.let { setStroke(dp(1), it) }
+}
+
+fun Context.iconBadge(
+    @DrawableRes icon: Int,
+    tint: Int = UiColors.ACCENT,
+    backgroundArgb: Int = UiColors.ACCENT_DARK,
+    sizeDp: Int = 36,
+): android.widget.FrameLayout {
+    val badge = android.widget.FrameLayout(this).apply {
+        background = roundedPanel(backgroundArgb, sizeDp / 2, null)
+        layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+    }
+    badge.addView(
+        android.widget.ImageView(this).apply {
+            setImageResource(icon)
+            setColorFilter(tint)
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                dp(sizeDp / 2),
+                dp(sizeDp / 2),
+                Gravity.CENTER,
+            )
+        },
+    )
+    return badge
 }

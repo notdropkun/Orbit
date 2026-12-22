@@ -35,6 +35,23 @@ sealed interface QuickRoute {
     }
 }
 
+/** Maps a deep-link route to the Orbit screen it opens, or null for one-shot commands. */
+object OrbitRoutes {
+    fun screenFor(route: QuickRoute): OrbitScreen? = when (route) {
+        QuickRoute.Hub -> OrbitScreen.Hub
+        QuickRoute.Windows -> OrbitScreen.Windows
+        QuickRoute.Android -> OrbitScreen.Android
+        QuickRoute.AirMouse -> OrbitScreen.AirMousePc
+        QuickRoute.Tv -> OrbitScreen.Tv
+        QuickRoute.TvAirMouse -> OrbitScreen.AirMouseTv
+        is QuickRoute.PcCommand,
+        is QuickRoute.AndroidCommand,
+        is QuickRoute.TvNav,
+        is QuickRoute.TvApp,
+        -> null
+    }
+}
+
 object QuickRouteParser {
     private val ANDROID_ALLOWLIST = setOf(
         StepType.MEDIA_PLAY_PAUSE,
@@ -91,5 +108,19 @@ fun activityPending(
     context,
     requestCode,
     Intent(context, target).setData(Uri.parse(route.toUri())),
+    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+)
+
+fun quickActionPending(
+    context: Context,
+    requestCode: Int,
+    device: QuickTileDevice,
+    command: QuickTileCommand,
+): PendingIntent = PendingIntent.getActivity(
+    context,
+    requestCode,
+    Intent(context, TileActionActivity::class.java)
+        .putExtra(TileActionActivity.EXTRA_DEVICE, device.id)
+        .putExtra(TileActionActivity.EXTRA_COMMAND, command.id),
     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
 )

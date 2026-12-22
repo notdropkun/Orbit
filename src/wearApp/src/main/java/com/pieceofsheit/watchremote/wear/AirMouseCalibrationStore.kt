@@ -14,7 +14,14 @@ import android.content.Context
  */
 class AirMouseCalibrationStore(context: Context) {
     private val prefs = context.applicationContext
-        .getSharedPreferences("orbit_settings", Context.MODE_PRIVATE)
+        .getSharedPreferences(
+            CalibrationStoreKeys.prefsFor(CalibrationTarget.TV),
+            Context.MODE_PRIVATE,
+        )
+
+    init {
+        CalibrationMigration.ensureMigrated(context, CalibrationTarget.TV)
+    }
 
     fun load(): PointerCalibration {
         val active = loadProfile(activeSlot())
@@ -134,7 +141,8 @@ class AirMouseCalibrationStore(context: Context) {
         prefs.edit().putString(profileKey(slot), values.joinToString(",")).apply()
     }
 
-    private fun profileKey(slot: Int) = "$KEY_PROFILE_PREFIX${slot.coerceIn(0, SLOT_COUNT - 1)}"
+    private fun profileKey(slot: Int) =
+        CalibrationStoreKeys.profileKey(CalibrationTarget.TV, slot)
 
     companion object {
         const val SLOT_COUNT = 3

@@ -13,8 +13,19 @@ import kotlinx.coroutines.withTimeout
  * any Watch home-screen tile.
  */
 class TileActionActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_DEVICE = "quick_device"
+        const val EXTRA_COMMAND = "quick_command"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val quickDevice = intent?.getStringExtra(EXTRA_DEVICE)?.let(QuickTileDevice::fromId)
+        val quickCommand = intent?.getStringExtra(EXTRA_COMMAND)
+        if (quickDevice != null) {
+            runQuickAction(quickDevice, QuickTileCommands.resolve(quickDevice, quickCommand))
+            return
+        }
         when (val route = QuickRouteParser.parse(intent?.dataString)) {
             is QuickRoute.AndroidCommand -> {
                 lifecycleScope.launch {
@@ -73,6 +84,62 @@ class TileActionActivity : ComponentActivity() {
                 }
             }
             else -> finish()
+        }
+    }
+
+    private fun runQuickAction(device: QuickTileDevice, command: QuickTileCommand) {
+        lifecycleScope.launch {
+            val app = applicationContext
+            val sent = when (device) {
+                QuickTileDevice.PC -> {
+                    WifiPcClient.init(app)
+                    WifiPcClient.connectIfPaired(app)
+                    val deadline = System.currentTimeMillis() + 4_500L
+                    while (WifiPcClient.state.value.link != LinkState.Connected &&
+                        System.currentTimeMillis() < deadline
+                    ) {
+                        delay(80)
+                    }
+                    if (WifiPcClient.state.value.link == LinkState.Connected) {
+                        WifiPcClient.sendCommand(command.id)
+                    } else {
+                        false
+                    }
+                }
+                QuickTileDevice.PHONE -> runCatching {
+                    withTimeout(5_000) {
+                        WatchRemoteClient.sendCommand(this@TileActionActivity, command.id)
+                    }
+                }.getOrDefault(false)
+                QuickTileDevice.TV -> {
+                    WifiTvClient.init(app)
+                    val store = TvWatchStore(app)
+                    if (!store.paired) {
+                        false
+                    } else {
+                        WifiTvClient.connectIfPaired(app)
+                        val deadline = System.currentTimeMillis() + 4_500L
+                        while (WifiTvClient.state.value.link != LinkState.Connected &&
+                            System.currentTimeMillis() < deadline
+                        ) {
+                            delay(80)
+                        }
+                        if (WifiTvClient.state.value.link == LinkState.Connected) {
+                            WifiTvClient.sendNav(command.id)
+                        } else {
+                            false
+                        }
+                    }
+                }
+            }
+            if (!sent) {
+                Toast.makeText(
+                    this@TileActionActivity,
+                    "${device.label} not reachable",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            finish()
         }
     }
 }

@@ -106,6 +106,7 @@ fun TvHomeScreen(
     onForgetWatch: () -> Unit,
     onToggleSound: () -> Unit,
     onCycleAccent: () -> Unit,
+    onRenameTv: () -> Unit,
 ) {
     val context = LocalContext.current
     val reduceMotion = remember(context) { OrbitMotion.isReduced(context) }
@@ -408,6 +409,19 @@ fun TvHomeScreen(
                     accentSoft = accentSoft,
                     onFocusMove = ::onFocusTick,
                     onClick = onCycleAccent,
+                )
+
+                RowDivider()
+
+                SelectableSettingRow(
+                    title = "TV name",
+                    subtitle = "Shown on your watch and phone when this TV is found",
+                    value = state.tvName,
+                    dotColor = null,
+                    accentPrimary = accentPrimary,
+                    accentSoft = accentSoft,
+                    onFocusMove = ::onFocusTick,
+                    onClick = onRenameTv,
                 )
 
                 RowDivider()

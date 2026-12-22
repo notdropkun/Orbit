@@ -3,7 +3,9 @@ package com.pieceofsheit.watchremote.wear
 import kotlin.math.cos
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -161,6 +163,19 @@ class AbsolutePointerTest {
         val pointer = AbsolutePointer(PointerCalibration())
         assertTrue(pointer.reanchor(Vec3(0f, 1f, 0f)))
         assertEquals(32768 to 32768, pointer.update(Vec3(0f, 1f, 0f), 20L))
+    }
+
+    @Test fun clearAnchorDropsTheFrameUntilReanchored() {
+        val pointer = AbsolutePointer(PointerCalibration())
+        assertTrue(pointer.reanchor(pose(0f, 0f)))
+        assertNear(0 to 32768, settle(pointer, pose(-16f, 0f)))
+
+        pointer.clearAnchor()
+        assertFalse(pointer.anchored)
+        assertNull(pointer.update(pose(0f, 0f), 20L))
+
+        assertTrue(pointer.reanchor(pose(0f, 0f)))
+        assertEquals(32768 to 32768, pointer.update(pose(0f, 0f), 20L))
     }
 
     @Test fun invalidPoseCannotAnchor() {

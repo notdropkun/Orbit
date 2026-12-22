@@ -189,7 +189,7 @@ fun TvScreen(
                 modifier = Modifier.fillMaxSize(),
                 state = listState,
                 rotaryScrollableBehavior = if (bezelActive) null else RotaryScrollableDefaults.behavior(listState),
-                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 30.dp, bottom = 22.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 34.dp, bottom = 34.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -595,13 +595,17 @@ fun TvScreen(
                 accent = accent,
                 onTextChange = { textInput = it },
                 onSend = {
-                    val value = textInput.trim()
-                    if (value.isNotEmpty()) {
+                    val value = textInput
+                    textInput = ""
+                    if (value.isNotBlank()) {
                         flashFeedback(onSendText(value), "Typed")
                     }
                     overlay = TvOverlay.None
                 },
-                onCancel = { overlay = TvOverlay.None },
+                onCancel = {
+                    textInput = ""
+                    overlay = TvOverlay.None
+                },
             )
         }
     }
@@ -626,7 +630,7 @@ private fun TvAppsPickerOverlay(
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 26.dp, bottom = 22.dp),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 30.dp, bottom = 34.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -725,8 +729,9 @@ private fun TvTextOverlay(
     val currentOnSend by rememberUpdatedState(onSend)
 
     LaunchedEffect(Unit) {
-        delay(60)
+        delay(100)
         runCatching { focusRequester.requestFocus() }
+        delay(140)
         keyboard?.show()
     }
     DisposableEffect(Unit) {
@@ -766,6 +771,10 @@ private fun TvTextOverlay(
                     .clip(shape)
                     .background(OrbitColor.Surface)
                     .border(1.dp, accent.copy(alpha = 0.75f), shape)
+                    .clickable {
+                        focusRequester.requestFocus()
+                        keyboard?.show()
+                    }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {

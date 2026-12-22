@@ -12,6 +12,7 @@ import com.pieceofsheit.watchremote.shared.OrbitThemeStore
 import com.pieceofsheit.watchremote.shared.TvAppInfo
 import com.pieceofsheit.watchremote.shared.TvAppsAssembler
 import com.pieceofsheit.watchremote.shared.TvCrypto
+import com.pieceofsheit.watchremote.shared.TvNames
 import com.pieceofsheit.watchremote.shared.TvNavKey
 import com.pieceofsheit.watchremote.shared.TvNetworkConfig
 import com.pieceofsheit.watchremote.shared.TvOpcode
@@ -44,6 +45,7 @@ import kotlinx.coroutines.launch
 data class TvServerState(
     val paired: Boolean = false,
     val watchName: String? = null,
+    val tvName: String = "Android TV",
     val connected: Boolean = false,
     val pairingMode: Boolean = false,
     val pairingCode: String? = null,
@@ -105,6 +107,7 @@ object TvServer {
             _state.value = TvServerState(
                 paired = paired != null,
                 watchName = paired?.watchName,
+                tvName = tvStore.tvName(),
                 localIp = findLanIpv4(),
                 statusText = if (paired != null) {
                     "Ready for ${paired.watchName}"
@@ -126,6 +129,15 @@ object TvServer {
         TvAccessibilityService.instance?.applyCursorAccent(accent.primaryArgb.toInt())
     }
 
+    fun renameTv(raw: String?): Boolean {
+        val tvStore = store ?: return false
+        if (!tvStore.setTvName(raw)) return false
+        val name = tvStore.tvName()
+        _state.update { it.copy(tvName = name) }
+        if (started) registerNsd(pairingActive = _state.value.pairingMode)
+        return true
+    }
+
     fun startPairingMode() {
         val app = appContext ?: return
         if (!started) start(app)
@@ -145,13 +157,12 @@ object TvServer {
             val s = scope ?: return
             beaconJob = s.launch {
                 val tvId = store?.tvId() ?: return@launch
-                val tvName = store?.tvName() ?: "Android TV"
                 DatagramSocket().use { sock ->
                     sock.broadcast = true
                     while (isActive && _state.value.pairingMode) {
                         val payload = TvProtocol.encodePairingBeacon(
                             id = tvId,
-                            name = tvName,
+                            name = store?.tvName() ?: "Android TV",
                             tcpPort = _state.value.tcpPort,
                             udpPort = _state.value.udpPort,
                             pairingActive = true,
@@ -378,6 +389,7 @@ object TvServer {
         onActivated: () -> Unit,
     ) {
         val app = appContext ?: return
+        val tvStore = store ?: return
         synchronized(lock) {
             val prev = activeClient
             if (prev != null && prev !== socket) runCatching { prev.close() }
@@ -407,8 +419,22 @@ object TvServer {
             val accessibility = TvAccessibilityService.instance
             when (frame.opcode) {
                 TvOpcode.HEARTBEAT -> {
+                    val incoming = TvNames.decodeHeartbeat(frame.payload)
+                    if (incoming != null && tvStore.updateWatchName(incoming)) {
+                        _state.update {
+                            it.copy(
+                                watchName = incoming,
+                                statusText = if (it.connected) "Connected to $incoming" else it.statusText,
+                            )
+                        }
+                    }
                     synchronized(outputLock) {
-                        TvProtocol.writeTcpFrame(output, TvOpcode.HEARTBEAT_ACK, ByteArray(0), sessionKey)
+                        TvProtocol.writeTcpFrame(
+                            output,
+                            TvOpcode.HEARTBEAT_ACK,
+                            TvNames.encodeHeartbeat(tvStore.tvName()),
+                            sessionKey,
+                        )
                     }
                 }
                 TvOpcode.CLICK -> {
@@ -421,7 +447,6 @@ object TvServer {
                     val u = buf.getShort().toInt() and 0xFFFF
                     val v = buf.getShort().toInt() and 0xFFFF
                     accessibility?.moveAbsolute(u, v)
-                    OrbitSoundEngine.play(app, OrbitCue.FOCUS, 0.22f)
                 }
                 TvOpcode.MOUSE_BUTTON -> if (frame.payload.size >= 2) {
                     val right = frame.payload[0].toInt() == 2
@@ -438,12 +463,15 @@ object TvServer {
                 TvOpcode.TEXT_CHUNK -> {
                     val assembled = textAssembler.add(frame.payload)
                     if (assembled != null) {
-                        val status = accessibility?.insertText(assembled) ?: TvTextStatus.ERROR
-                        synchronized(outputLock) {
-                            TvProtocol.writeTcpFrame(output, TvOpcode.TEXT_STATUS, byteArrayOf(status.toByte()), sessionKey)
-                        }
-                        if (status == TvTextStatus.INSERTED) {
-                            OrbitSoundEngine.play(app, OrbitCue.TOGGLE, 0.30f)
+                        if (accessibility == null) {
+                            sendTextStatus(output, sessionKey, TvTextStatus.ERROR)
+                        } else {
+                            accessibility.insertText(assembled) { status ->
+                                sendTextStatus(output, sessionKey, status)
+                                if (status == TvTextStatus.INSERTED) {
+                                    OrbitSoundEngine.play(app, OrbitCue.TOGGLE, 0.30f)
+                                }
+                            }
                         }
                     }
                 }
@@ -466,6 +494,19 @@ object TvServer {
                     forgetWatch()
                     break
                 }
+            }
+        }
+    }
+
+    private fun sendTextStatus(output: DataOutputStream, sessionKey: ByteArray, status: Int) {
+        runCatching {
+            synchronized(outputLock) {
+                TvProtocol.writeTcpFrame(
+                    output,
+                    TvOpcode.TEXT_STATUS,
+                    byteArrayOf(status.toByte()),
+                    sessionKey,
+                )
             }
         }
     }
@@ -494,6 +535,7 @@ object TvServer {
             val accessibility = TvAccessibilityService.instance ?: continue
             when (decoded.opcode) {
                 TvOpcode.MOUSE_REL -> accessibility.moveRelative(decoded.dx, decoded.dy)
+                TvOpcode.MOUSE_ABS -> accessibility.moveAbsolute(decoded.u, decoded.v)
                 TvOpcode.SCROLL -> accessibility.scroll(decoded.dx, decoded.dy)
             }
         }

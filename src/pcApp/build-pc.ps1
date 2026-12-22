@@ -28,15 +28,25 @@ if (Test-Path $installerProj) {
     Remove-Item (Join-Path $installerOut 'OrbitSetup.pdb') -ErrorAction SilentlyContinue
 }
 
-$openSourceRoot = Split-Path $root -Parent
-$binWin = Join-Path $openSourceRoot 'binaries\windows\Orbit.exe'
+$orbitRoot = Split-Path $root -Parent
+$releasesDir = Join-Path $orbitRoot 'releases'
+if (Test-Path $releasesDir) {
+    Copy-Item $exe (Join-Path $releasesDir 'Orbit.exe') -Force
+}
+$binWin = Join-Path $orbitRoot 'binaries\windows\Orbit.exe'
 if (Test-Path (Split-Path $binWin -Parent)) {
     Copy-Item $exe $binWin -Force
 }
 $setupSrc = Join-Path $installerOut 'OrbitSetup.exe'
-$setupDst = Join-Path $openSourceRoot 'installer\OrbitSetup.exe'
+$setupDst = Join-Path $orbitRoot 'installer\OrbitSetup.exe'
 if ((Test-Path $setupSrc) -and (Test-Path (Split-Path $setupDst -Parent))) {
     Copy-Item $setupSrc $setupDst -Force
+}
+
+$installedExe = Join-Path $env:LOCALAPPDATA 'Programs\Orbit\Orbit.exe'
+$installedDir = Split-Path $installedExe -Parent
+if (Test-Path $installedDir) {
+    Copy-Item $exe $installedExe -Force
 }
 
 Write-Host "Built $exe" -ForegroundColor Green

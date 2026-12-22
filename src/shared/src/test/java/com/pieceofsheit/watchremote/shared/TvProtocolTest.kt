@@ -54,6 +54,32 @@ class TvProtocolTest {
         assertNull(TvProtocol.decodeUdpMotion(move, move.size, key))
     }
 
+    @Test fun udpAbsoluteRoundTripsUnsignedCoordinatesAndRejectsTampering() {
+        val key = TvCrypto.randomNonce(32)
+        val packet = TvProtocol.encodeUdpAbsolute(sequence = 77, u = 65535, v = 40000, hmacKey = key)
+        assertEquals(17, packet.size)
+        val decoded = TvProtocol.decodeUdpMotion(packet, packet.size, key)
+        assertNotNull(decoded)
+        assertEquals(TvOpcode.MOUSE_ABS, decoded!!.opcode)
+        assertEquals(77, decoded.sequence)
+        assertEquals(65535, decoded.u)
+        assertEquals(40000, decoded.v)
+
+        val zero = TvProtocol.encodeUdpAbsolute(sequence = 78, u = 0, v = 32768, hmacKey = key)
+        val decodedZero = TvProtocol.decodeUdpMotion(zero, zero.size, key)!!
+        assertEquals(0, decodedZero.u)
+        assertEquals(32768, decodedZero.v)
+
+        val clamped = TvProtocol.encodeUdpAbsolute(sequence = 79, u = 70000, v = -5, hmacKey = key)
+        val decodedClamped = TvProtocol.decodeUdpMotion(clamped, clamped.size, key)!!
+        assertEquals(65535, decodedClamped.u)
+        assertEquals(0, decodedClamped.v)
+
+        // Flip a coordinate byte inside the unsigned high range -> HMAC must reject.
+        zero[5] = (zero[5].toInt() xor 0x40).toByte()
+        assertNull(TvProtocol.decodeUdpMotion(zero, zero.size, key))
+    }
+
     @Test fun pairingBeaconAndUnicodeTextChunksRoundTrip() {
         val beacon = TvProtocol.encodePairingBeacon("ab12cd34", "Living Room TV", 41738, 41739, pairingActive = true)
         val parsed = TvProtocol.parsePairingBeacon(beacon, beacon.size, "192.168.1.90")
@@ -110,5 +136,15 @@ class TvProtocolTest {
         assertEquals(OrbitAccent.BLUE, OrbitAccent.TEAL.next())
         assertTrue(TvNavKey.MUTE in TvNavKey.ALL)
         assertTrue(TvNavKey.PLAY_PAUSE in TvNavKey.ALL)
+    }
+
+    @Test fun tvHeartbeatNamesRoundTripAndLegacyPayloadStaysEmpty() {
+        assertTrue(TvNames.encodeHeartbeat(null).isEmpty())
+        assertTrue(TvNames.encodeHeartbeat("   ").isEmpty())
+        assertNull(TvNames.decodeHeartbeat(ByteArray(0)))
+        assertEquals("Living Room TV", TvNames.decodeHeartbeat(TvNames.encodeHeartbeat(" Living   Room TV ")))
+        val long = TvNames.decodeHeartbeat(TvNames.encodeHeartbeat("a".repeat(40)))!!
+        assertEquals(24, long.codePointCount(0, long.length))
+        assertNull(TvNames.decodeHeartbeat(byteArrayOf(0xFF.toByte(), 0xFE.toByte())))
     }
 }

@@ -384,13 +384,28 @@ fun OrbitHeaderBar(
     }
 }
 
+fun LinkState.statusColor(): Color = when (this) {
+    LinkState.Connected -> OrbitColor.Good
+    LinkState.Connecting -> OrbitColor.Warn
+    LinkState.Disconnected -> OrbitColor.Error
+    LinkState.NotPaired -> OrbitColor.Muted
+}
+
+fun LinkState.statusLabel(): String = when (this) {
+    LinkState.Connected -> "Connected"
+    LinkState.Connecting -> "Connecting"
+    LinkState.Disconnected -> "Disconnected"
+    LinkState.NotPaired -> "Not paired"
+}
+
 @Composable
 fun StatusBadge(link: LinkState, modifier: Modifier = Modifier) {
-    val (label, color) = when (link) {
-        LinkState.Connected -> "OK" to OrbitColor.Good
-        LinkState.Connecting -> ".." to OrbitColor.Warn
-        LinkState.Disconnected -> "OFF" to OrbitColor.Error
-        LinkState.NotPaired -> "NEW" to OrbitColor.Muted
+    val color = link.statusColor()
+    val label = when (link) {
+        LinkState.Connected -> "OK"
+        LinkState.Connecting -> ".."
+        LinkState.Disconnected -> "OFF"
+        LinkState.NotPaired -> "NEW"
     }
     Row(
         modifier = modifier
@@ -418,12 +433,7 @@ fun StatusDot(
     modifier: Modifier = Modifier,
     diameter: Dp = 8.dp,
 ) {
-    val color = when (link) {
-        LinkState.Connected -> OrbitColor.Good
-        LinkState.Connecting -> OrbitColor.Warn
-        LinkState.Disconnected -> OrbitColor.Error
-        LinkState.NotPaired -> OrbitColor.Muted
-    }
+    val color = link.statusColor()
     val context = LocalContext.current
     val reduceMotion = remember(context) { OrbitMotion.isReduced(context) }
     val alpha = if (link == LinkState.Connecting && !reduceMotion) {

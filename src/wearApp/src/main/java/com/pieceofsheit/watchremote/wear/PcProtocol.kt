@@ -1,5 +1,6 @@
 package com.pieceofsheit.watchremote.wear
 
+import com.pieceofsheit.watchremote.shared.DeviceNames
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -14,6 +15,7 @@ object PcOpcode {
     const val CLICK = 0x11
     const val MOUSE_ABS = 0x12
     const val MOUSE_BUTTON = 0x13
+    const val MOUSE_WHEEL = 0x14
     const val COMMAND = 0x20
     const val PAIR_CODE = 0x30
     const val PAIR_REQUEST = 0x31
@@ -26,6 +28,7 @@ object PcOpcode {
     const val HEARTBEAT_ACK = 0x41
     const val TEXT_STATUS = 0x42
     const val PC_APPS_CHUNK = 0x44
+    const val NOW_PLAYING = 0x45
     const val TEXT_CHUNK = 0x53
 }
 
@@ -45,6 +48,7 @@ object PcCommand {
     const val CLOSE_ALL_PC = "CLOSE_ALL_PC"
     const val MINIMIZE_ALL_PC = "MINIMIZE_ALL_PC"
     const val LOCK_PC = "LOCK_PC"
+    const val FIND_PC = "FIND_PC"
     const val GET_PC_APPS = "GET_PC_APPS"
     const val OPEN_PC_APP_PREFIX = "OPEN_PC_APP:"
 
@@ -57,6 +61,7 @@ object PcCommand {
         CLOSE_ALL_PC,
         MINIMIZE_ALL_PC,
         LOCK_PC,
+        FIND_PC,
     )
 }
 
@@ -200,7 +205,7 @@ sealed interface PcIncoming {
     data class PairRequest(val tokenHex: String, val name: String) : PcIncoming
     data object PairCancelled : PcIncoming
     data object Unpair : PcIncoming
-    data object HeartbeatAck : PcIncoming
+    data class HeartbeatAck(val pcName: String? = null) : PcIncoming
     data class TextStatus(val code: Int) : PcIncoming
     data class PcAppsChunk(
         val session: Int,
@@ -208,6 +213,7 @@ sealed interface PcIncoming {
         val totalChunks: Int,
         val data: ByteArray,
     ) : PcIncoming
+    data class NowPlaying(val raw: String) : PcIncoming
     data class Unknown(val opcode: Int) : PcIncoming
 }
 
@@ -249,6 +255,12 @@ object PcPacket {
         packet(PcOpcode.MOUSE, 4)
             .putShort(dx.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
             .putShort(dy.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
+            .array()
+
+    /** Signed Windows wheel delta; one detent is 120, positive scrolls up. */
+    fun wheel(delta: Int): ByteArray =
+        packet(PcOpcode.MOUSE_WHEEL, 2)
+            .putShort(delta.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
             .array()
 
     fun click(right: Boolean = false): ByteArray =
@@ -316,12 +328,20 @@ object PcPacket {
         return buffer.array()
     }
 
-    fun heartbeat(sensitivity: Int, batteryPercent: Int, charging: Boolean): ByteArray =
-        packet(PcOpcode.HEARTBEAT, 3)
+    fun heartbeat(
+        sensitivity: Int,
+        batteryPercent: Int,
+        charging: Boolean,
+        name: String? = null,
+    ): ByteArray {
+        val nameBytes = DeviceNames.bleSafe(name, "").toByteArray(Charsets.UTF_8)
+        return packet(PcOpcode.HEARTBEAT, 3 + nameBytes.size)
             .put(sensitivity.toByte())
             .put(batteryPercent.coerceIn(0, 100).toByte())
             .put((if (charging) 1 else 0).toByte())
+            .put(nameBytes)
             .array()
+    }
 
     fun approved(): ByteArray = packet(PcOpcode.APPROVED, 0).array()
 
@@ -342,12 +362,14 @@ object PcPacket {
                     val tokenHex = packet.copyOfRange(2, 18).toHex()
                     val nameBytes = packet.copyOfRange(18, packet.size)
                         .let { if (it.size > MAX_NAME_BYTES) it.copyOf(MAX_NAME_BYTES) else it }
-                    PcIncoming.PairRequest(tokenHex, String(nameBytes, Charsets.UTF_8))
+                    val parsedName = DeviceNames.parseOptionalUtf8(nameBytes, 0, MAX_NAME_BYTES)
+                        ?: String(nameBytes, Charsets.UTF_8)
+                    PcIncoming.PairRequest(tokenHex, parsedName)
                 }
             }
             PcOpcode.PC_CANCEL -> PcIncoming.PairCancelled
             PcOpcode.UNPAIR -> PcIncoming.Unpair
-            PcOpcode.HEARTBEAT_ACK -> PcIncoming.HeartbeatAck
+            PcOpcode.HEARTBEAT_ACK -> PcIncoming.HeartbeatAck(parseHeartbeatAckName(packet))
             PcOpcode.TEXT_STATUS ->
                 if (packet.size < 3) PcIncoming.Unknown(opcode)
                 else PcIncoming.TextStatus(packet[2].toInt() and 0xFF)
@@ -362,6 +384,10 @@ object PcPacket {
                     val data = packet.copyOfRange(8, packet.size)
                     PcIncoming.PcAppsChunk(session, seq, total, data)
                 }
+            }
+            PcOpcode.NOW_PLAYING -> {
+                val raw = String(packet, 2, packet.size - 2, Charsets.UTF_8)
+                PcIncoming.NowPlaying(raw)
             }
             else -> PcIncoming.Unknown(opcode)
         }
@@ -384,4 +410,10 @@ object PcPacket {
             batteryPercent = packet[3].toInt() and 0xFF,
             charging = (packet[4].toInt() and 0xFF) and 1 == 1,
         )
+
+    fun parseHeartbeatName(packet: ByteArray): String? =
+        DeviceNames.parseOptionalUtf8(packet, 5, MAX_NAME_BYTES)
+
+    fun parseHeartbeatAckName(packet: ByteArray): String? =
+        DeviceNames.parseOptionalUtf8(packet, 2, MAX_NAME_BYTES)
 }

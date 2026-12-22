@@ -496,7 +496,14 @@ class TvAccessibilityService : AccessibilityService() {
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
     }
 
-    fun insertText(text: String): Int {
+    fun insertText(text: String, onResult: (Int) -> Unit) {
+        mainHandler.post {
+            val status = insertTextOnMain(text)
+            onResult(status)
+        }
+    }
+
+    private fun insertTextOnMain(text: String): Int {
         val root = rootInActiveWindow ?: return copyFallback(text, TvTextStatus.COPIED)
         val target = findEditableNode(root)
         if (target == null) {

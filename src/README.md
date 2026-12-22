@@ -4,7 +4,13 @@
 
 Orbit puts your Windows PC and Android phone on one Galaxy Watch dial. Tap the Windows half for media, window, lock and air-mouse controls. Tap the Android half for phone media, volume, ringer, flashlight, routines and recording.
 
-One direction only: the watch controls the PC and the phone. The PC and phone never control the watch.
+One direction only: the watch controls the PC and the phone. The PC and phone never control the watch. The one exception is the approved watch-action allowlist (ring, mute, status, open screen, timer, media, send text, install a stored APK after you confirm on the watch).
+
+On the watch, the hub is a four-wedge dial: Windows, Android, Android TV and Settings. Tapping the centre opens Settings. Air Mouse is opened from the Windows and Android TV screens; there is no separate touchpad. PC and TV calibrations are stored separately. Received audio is saved to Music/Orbit on Android 10+ (with app-private fallback).
+
+On the phone, the bottom bar is Home, Send and Settings. Routines are opened from Home. Send has direct buttons for Photos, Music, Note, APK, App and Any file. Rename the phone in Settings.
+
+On the PC, Settings has a THIS PC name box; the watch and phone show that name. The TV home has a TV name row.
 
 ## Modules
 

@@ -1,8 +1,12 @@
 package com.pieceofsheit.watchremote.tv
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
+import android.widget.EditText
+import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -63,6 +67,29 @@ class TvActivity : ComponentActivity() {
                         val next = accent.next()
                         OrbitSoundEngine.play(applicationContext, OrbitCue.TOGGLE, 0.35f)
                         TvServer.setAccent(next)
+                    },
+                    onRenameTv = {
+                        OrbitSoundEngine.play(applicationContext, OrbitCue.TAP, 0.3f)
+                        val field = EditText(this@TvActivity).apply {
+                            setText(state.tvName)
+                            setSelection(text.length)
+                            inputType = InputType.TYPE_CLASS_TEXT
+                            hint = "TV name"
+                        }
+                        val wrap = LinearLayout(this@TvActivity).apply {
+                            setPadding(48, 16, 48, 0)
+                            addView(field)
+                        }
+                        AlertDialog.Builder(this@TvActivity)
+                            .setTitle("Rename TV")
+                            .setView(wrap)
+                            .setPositiveButton("Save") { _, _ ->
+                                if (TvServer.renameTv(field.text?.toString())) {
+                                    OrbitSoundEngine.play(applicationContext, OrbitCue.TOGGLE, 0.35f)
+                                }
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
                     },
                 )
             }

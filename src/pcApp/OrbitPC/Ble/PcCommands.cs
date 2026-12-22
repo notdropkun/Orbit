@@ -8,6 +8,7 @@ public static class PcCommands
     public const string CloseAll = "CLOSE_ALL_PC";
     public const string MinimizeAll = "MINIMIZE_ALL_PC";
     public const string Lock = "LOCK_PC";
+    public const string FindPc = "FIND_PC";
     public const string GetApps = "GET_PC_APPS";
     public const string OpenAppPrefix = "OPEN_PC_APP:";
 
@@ -19,6 +20,7 @@ public static class PcCommands
         CloseAll,
         MinimizeAll,
         Lock,
+        FindPc,
     };
 
     public static bool IsKnown(string command) => Known.Contains(command);

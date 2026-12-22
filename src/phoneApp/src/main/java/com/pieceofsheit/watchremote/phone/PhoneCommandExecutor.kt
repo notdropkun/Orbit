@@ -167,23 +167,8 @@ class PhoneCommandExecutor(context: Context) {
             }
 
             StepType.UNLOCK_PHONE -> {
-                val secure = PlaybackPolicy.secureLockMessage(
-                    PhoneWakeController.isLockedNow(app),
-                )
-                when {
-                    secure != null -> StepResult(false, secure)
-                    !AccessibilityController.isReady() ->
-                        StepResult(false, "Enable Accessibility on the phone")
-                    else -> {
-                        PhoneWakeController.wake(app)
-                        if (PhoneWakeController.dismissKeyguard(app)) {
-                            PhoneWakeController.waitForKeyguard(app)
-                            StepResult(true, "Unlock requested")
-                        } else {
-                            StepResult(false, "Could not request unlock")
-                        }
-                    }
-                }
+                // Removed: phone unlock is swipe-only and no longer offered as a remote action.
+                StepResult(false, "Unlock is not supported; the phone stays swipe-only")
             }
 
             else -> StepResult(false, "Unknown action: $type")

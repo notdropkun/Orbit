@@ -51,6 +51,11 @@ fun AndroidScreen(
     phoneApps: List<InstalledApp>,
     notice: String?,
     phone: DeviceState,
+    fileCount: Int = 0,
+    transport: PhoneTransport? = null,
+    pendingCount: Int = 0,
+    onOpenFiles: () -> Unit = {},
+    onOpenActions: () -> Unit = {},
     onBack: () -> Unit,
     onSend: (String, Int?, String?, String?) -> Unit,
     onSaveRoutine: (Routine) -> Unit,
@@ -108,7 +113,7 @@ fun AndroidScreen(
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = rememberScalingLazyListState(),
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 30.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 34.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -123,18 +128,37 @@ fun AndroidScreen(
 
             item {
                 val battery = status?.batteryPercent ?: -1
-                Text(
-                    text = if (battery < 0) {
-                        "BAT: --"
-                    } else if (status?.batteryCharging == true) {
-                        "BAT: $battery% [CHG]"
-                    } else {
-                        "BAT: $battery%"
-                    },
-                    fontFamily = FontFamily.Monospace,
-                    color = OrbitColor.Muted,
-                    fontSize = 10.sp,
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = if (battery < 0) {
+                            "BAT: --"
+                        } else if (status?.batteryCharging == true) {
+                            "BAT: $battery% [CHG]"
+                        } else {
+                            "BAT: $battery%"
+                        },
+                        fontFamily = FontFamily.Monospace,
+                        color = OrbitColor.Muted,
+                        fontSize = 10.sp,
+                    )
+                    if (phone.paired) {
+                        val badge = buildString {
+                            transport?.let { append("PHONE · ${it.label.uppercase()}") }
+                            if (pendingCount > 0) {
+                                if (isNotEmpty()) append(" · ")
+                                append("$pendingCount queued")
+                            }
+                        }
+                        if (badge.isNotEmpty()) {
+                            Text(
+                                text = badge,
+                                fontFamily = FontFamily.Monospace,
+                                color = if (pendingCount > 0) OrbitColor.Warn else OrbitColor.Muted,
+                                fontSize = 9.sp,
+                            )
+                        }
+                    }
+                }
             }
 
             if (notice != null) {
@@ -186,6 +210,39 @@ fun AndroidScreen(
             }
 
             item { SectionLabel("media") }
+            status?.mediaTitle?.takeIf { it.isNotBlank() }?.let { title ->
+                item {
+                    OrbitCard(modifier = Modifier.fillMaxWidth().alpha(dim), accent = OrbitColor.Android) {
+                        Text(
+                            text = title,
+                            color = OrbitColor.Text,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val artist = status.mediaArtist?.takeIf { it.isNotBlank() }
+                        if (artist != null) {
+                            Text(
+                                text = artist,
+                                color = OrbitColor.Muted,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        val source = listOfNotNull(
+                            status.mediaSource?.takeIf { it.isNotBlank() },
+                            if (status.mediaPlaying) "Playing" else "Paused",
+                        ).joinToString(" · ")
+                        Text(
+                            text = source,
+                            color = OrbitColor.Muted,
+                            fontSize = 9.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                }
+            }
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth().alpha(dim),
@@ -251,10 +308,9 @@ fun AndroidScreen(
                         modifier = Modifier.weight(1f),
                     )
                     OrbitActionChip(
-                        label = "Unlock",
-                        glyph = OrbitGlyph.Unlock,
+                        label = "Wake",
                         accent = OrbitColor.Android,
-                        onClick = { onSend(StepType.UNLOCK_PHONE, null, null, null) },
+                        onClick = { onSend(StepType.WAKE_PHONE, null, null, null) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -273,7 +329,27 @@ fun AndroidScreen(
                 )
             }
 
-            item { SectionLabel("volume") }
+            item {
+                OrbitActionChip(
+                    label = if (fileCount > 0) "Watch files ($fileCount)" else "Watch files",
+                    glyph = OrbitGlyph.Download,
+                    accent = OrbitColor.Android,
+                    onClick = onOpenFiles,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            item {
+                OrbitActionChip(
+                    label = if (pendingCount > 0) "Actions · $pendingCount pending" else "Actions & approvals",
+                    glyph = OrbitGlyph.Record,
+                    accent = OrbitColor.Android,
+                    onClick = onOpenActions,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            item { SectionLabel("volume & display") }
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth().alpha(dim),
@@ -287,6 +363,13 @@ fun AndroidScreen(
                         modifier = Modifier.weight(1f),
                     )
                     OrbitActionChip(
+                        label = "Mute",
+                        glyph = OrbitGlyph.Mute,
+                        accent = OrbitColor.Android,
+                        onClick = { onSend(StepType.VOLUME_MUTE_TOGGLE, null, null, null) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    OrbitActionChip(
                         label = "Vol +",
                         glyph = OrbitGlyph.VolumeUp,
                         accent = OrbitColor.Android,
@@ -295,8 +378,33 @@ fun AndroidScreen(
                     )
                 }
             }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().alpha(dim),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    OrbitActionChip(
+                        label = "Dim",
+                        accent = OrbitColor.Android,
+                        onClick = { onSend(StepType.BRIGHTNESS_SET, 20, null, null) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    OrbitActionChip(
+                        label = "Mid",
+                        accent = OrbitColor.Android,
+                        onClick = { onSend(StepType.BRIGHTNESS_SET, 55, null, null) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    OrbitActionChip(
+                        label = "Max",
+                        accent = OrbitColor.Android,
+                        onClick = { onSend(StepType.BRIGHTNESS_SET, 100, null, null) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
 
-            item { SectionLabel("ringer") }
+            item { SectionLabel("ringer & DND") }
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth().alpha(dim),
@@ -318,6 +426,18 @@ fun AndroidScreen(
                         modifier = Modifier.weight(1f),
                     ) { onSend(StepType.RINGER_SILENT, null, null, null) }
                 }
+            }
+            item {
+                val dndOn = status?.dndOn == true
+                OrbitActionChip(
+                    label = if (dndOn) "Do Not Disturb: ON" else "Do Not Disturb: OFF",
+                    selected = dndOn,
+                    accent = OrbitColor.Android,
+                    onClick = {
+                        onSend(if (dndOn) StepType.DND_OFF else StepType.DND_ON, null, null, null)
+                    },
+                    modifier = Modifier.fillMaxWidth().alpha(dim),
+                )
             }
 
             item {
@@ -469,7 +589,7 @@ private fun PhoneAppPickerScreen(
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = rememberScalingLazyListState(),
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 30.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 34.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -582,7 +702,7 @@ private fun WatchRoutineEditorScreen(
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = rememberScalingLazyListState(),
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 30.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 34.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

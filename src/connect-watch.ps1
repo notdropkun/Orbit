@@ -1,5 +1,5 @@
 # Pairs and connects to a Galaxy Watch over wireless ADB, then installs the watch APK.
-# Run from the WatchRemote folder:
+# Run from the src folder:
 #   powershell -ExecutionPolicy Bypass -File .\connect-watch.ps1
 
 $ErrorActionPreference = 'Stop'

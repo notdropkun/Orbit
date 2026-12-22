@@ -52,6 +52,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -108,12 +109,22 @@ fun AirMouseScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val pc by BleServer.state.collectAsStateWithLifecycle()
+    val lan by WifiPcClient.state.collectAsStateWithLifecycle()
     val tv by WifiTvClient.state.collectAsStateWithLifecycle()
     val pcTextStatus by BleServer.textStatus.collectAsStateWithLifecycle()
+    val lanTextStatus by WifiPcClient.textStatus.collectAsStateWithLifecycle()
     val tvTextStatus by WifiTvClient.textStatus.collectAsStateWithLifecycle()
+    val lanConnected = !isTv && lan.link == LinkState.Connected
+    val typingConnected = if (isTv) tv.link == LinkState.Connected else {
+        pc.link == LinkState.Connected || lanConnected
+    }
     val activeLink = if (isTv) tv.link else pc.link
     val activeAccent = orbitAccentColor()
-    val textStatusCode = if (isTv) tvTextStatus else pcTextStatus
+    val textStatusCode = when {
+        isTv -> tvTextStatus
+        lanConnected -> lanTextStatus ?: pcTextStatus
+        else -> pcTextStatus ?: lanTextStatus
+    }
     val focusRequester = remember { FocusRequester() }
     val rotary = remember { RotaryClicks() }
 
@@ -156,20 +167,20 @@ fun AirMouseScreen(
                     else -> Unit
                 }
             },
-            onDwellClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                hint = "Dwell click"
-                scope.launch {
-                    delay(900)
-                    if (hint == "Dwell click") hint = null
-                }
-            },
-            onTwistRightClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                hint = "Right click"
-                scope.launch {
-                    delay(900)
-                    if (hint == "Right click") hint = null
+            absolute = isTv,
+            onAbsoluteCalibration = { event ->
+                when (event) {
+                    is PointerCalibrationEvent.Done -> {
+                        hint = "Test the response"
+                        rotaryFocusTick++
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    is PointerCalibrationEvent.Failed -> {
+                        hint = null
+                        notice = event.message
+                        rotaryFocusTick++
+                    }
+                    else -> Unit
                 }
             },
         )
@@ -177,8 +188,6 @@ fun AirMouseScreen(
 
     val calibrationUi by airMouse.calibrationUi.collectAsStateWithLifecycle()
     val previewPoint by airMouse.preview.collectAsStateWithLifecycle()
-    val dwellProgress by airMouse.dwellProgress.collectAsStateWithLifecycle()
-    var dwellEnabled by remember { mutableStateOf(airMouse.isDwellEnabled()) }
     val overlayActive by rememberUpdatedState(
         typingOpen || calibrationUi != null || calibrationChooser,
     )
@@ -191,8 +200,7 @@ fun AirMouseScreen(
     }
     LaunchedEffect(textStatusCode) {
         val code = textStatusCode ?: return@LaunchedEffect
-        if (isTv) WifiTvClient.clearTextStatus() else BleServer.clearTextStatus()
-        notice = when (code) {
+        val message = when (code) {
             PcTextStatus.INSERTED -> "Inserted"
             PcTextStatus.COPIED -> "Text copied (no field)"
             PcTextStatus.PASSWORD_FIELD -> "Password field — not filled"
@@ -200,8 +208,16 @@ fun AirMouseScreen(
             PcTextStatus.ERROR -> "Text transfer failed"
             else -> null
         }
-        delay(2_600)
-        notice = null
+        WifiTvClient.clearTextStatus()
+        WifiPcClient.clearTextStatus()
+        BleServer.clearTextStatus()
+        if (message != null) {
+            notice = message
+            scope.launch {
+                delay(2_600)
+                if (notice == message) notice = null
+            }
+        }
     }
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
@@ -249,7 +265,7 @@ fun AirMouseScreen(
 
     fun openTyping() {
         if (typingOpen || calibrationUi != null || calibrationChooser) return
-        if (activeLink != LinkState.Connected) {
+        if (!typingConnected) {
             notice = if (isTv) "Connect to TV first" else "Connect to PC first"
             return
         }
@@ -284,20 +300,22 @@ fun AirMouseScreen(
             notice = "Text too long (${PcPacket.MAX_TEXT_BYTES} B max)"
             return
         }
-        if (activeLink != LinkState.Connected) {
+        if (!typingConnected) {
             notice = if (isTv) "Connect to TV first" else "Connect to PC first"
             closeTyping()
             return
         }
-        val sentAll = if (isTv) {
-            WifiTvClient.sendTextChunks(textSession, normalized)
-        } else {
-            val chunks = PcPacket.textChunks(
-                session = textSession,
-                text = normalized,
-                maxChunkBytes = PcPacket.maxTextChunkBytes(pc.mtu),
-            )
-            chunks.isNotEmpty() && chunks.all { onSend(it) }
+        val sentAll = when {
+            isTv -> WifiTvClient.sendTextChunks(textSession, normalized)
+            lanConnected -> WifiPcClient.sendTextChunks(textSession, normalized)
+            else -> {
+                val chunks = PcPacket.textChunks(
+                    session = textSession,
+                    text = normalized,
+                    maxChunkBytes = PcPacket.maxTextChunkBytes(pc.mtu),
+                )
+                chunks.isNotEmpty() && chunks.all { onSend(it) }
+            }
         }
         if (sentAll) {
             textSession = (textSession + 1) and 0xFFFF
@@ -320,7 +338,7 @@ fun AirMouseScreen(
     fun resumeAfterClick() {
         scope.launch {
             delay(CLICK_RESUME_MS)
-            if (!twoFingerActive && !typingOpen) airMouse.resumeFree()
+            if (!twoFingerActive && !typingOpen) airMouse.resume()
         }
     }
 
@@ -335,7 +353,7 @@ fun AirMouseScreen(
             dragHeld = airMouse.button(down = true)
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             delay(SETTLE_MS)
-            if (twoFingerActive) airMouse.resumeFree()
+            if (twoFingerActive) airMouse.resume()
         }
     }
 
@@ -347,11 +365,11 @@ fun AirMouseScreen(
         if (dragHeld) {
             airMouse.button(down = false)
             dragHeld = false
-            airMouse.resumeFree()
+            airMouse.resume()
         } else if (airMouse.click(right = true)) {
             resumeAfterClick()
         } else {
-            airMouse.resumeFree()
+            airMouse.resume()
         }
     }
 
@@ -364,13 +382,16 @@ fun AirMouseScreen(
                     return@onRotaryScrollEvent true
                 }
                 val steps = rotary.onScroll(event.verticalScrollPixels)
-                if (steps != 0) {
-                    if (isTv) {
-                        WifiTvClient.sendScroll(0, steps * 150)
-                    } else {
-                        airMouse.nudge(steps)
+                val rightClick = rotary.clickRightForSteps(steps)
+                if (rightClick != null && airMouse.click(right = rightClick)) {
+                    haptics.performHapticFeedback(
+                        if (rightClick) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove,
+                    )
+                    hint = if (rightClick) "Right click" else "Left click"
+                    scope.launch {
+                        delay(900)
+                        if (hint == "Left click" || hint == "Right click") hint = null
                     }
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
                 true
             }
@@ -417,20 +438,20 @@ fun AirMouseScreen(
                                             airMouse.button(down = false)
                                             dragHeld = false
                                         }
-                                        airMouse.resumeFree()
+                                        airMouse.resume()
                                     }
                                     second && elapsed < MIN_TWO_FINGER_MS -> {
                                         holdJob?.cancel()
                                         holdJob = null
                                         twoFingerActive = false
-                                        airMouse.resumeFree()
+                                        airMouse.resume()
                                     }
                                     second -> onTwoFingerUp()
                                     tap -> {
                                         airMouse.click(right = false)
                                         resumeAfterClick()
                                     }
-                                    else -> airMouse.resumeFree()
+                                    else -> airMouse.resume()
                                 }
                                 return@awaitEachGesture
                             }
@@ -451,29 +472,15 @@ fun AirMouseScreen(
                 radius = gap,
                 style = Stroke(1.dp.toPx()),
             )
-            if (dwellEnabled && dwellProgress > 0.02f && !overlayActive) {
-                val ringRadius = size.minDimension * 0.145f
-                val strokeWidth = 2.5.dp.toPx()
-                drawCircle(
-                    color = activeAccent.copy(alpha = 0.18f),
-                    radius = ringRadius,
-                    style = Stroke(strokeWidth),
-                )
-                drawArc(
-                    color = activeAccent,
-                    startAngle = -90f,
-                    sweepAngle = 360f * dwellProgress.coerceIn(0f, 1f),
-                    useCenter = false,
-                    topLeft = Offset(center.x - ringRadius, center.y - ringRadius),
-                    size = Size(ringRadius * 2f, ringRadius * 2f),
-                    style = Stroke(strokeWidth),
-                )
-            }
         }
 
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 48.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             OrbitHeaderBar(
                 title = if (isTv) "tv://mouse" else "win://mouse",
@@ -490,10 +497,8 @@ fun AirMouseScreen(
                         "Wi-Fi is required for Android TV control."
                     notice != null -> notice!!
                     hint != null -> hint!!
-                    isTv && dwellEnabled -> "Hold ~1s: click · Twist: right\nBezel: scroll web page"
-                    isTv -> "Bezel: scroll web page\nTap: left · 2-finger: right/drag"
-                    dwellEnabled -> "Hold ~1s: left · Twist: right\nTap: left · 2-finger: right/drag"
-                    else -> "Point to move\nTap: left · 2-finger tap: right\n2-finger hold: drag · Bezel: nudge"
+                    isTv -> "Point at TV · Tap: left · 2-finger: right/drag\nBezel: left / right click"
+                    else -> "Point to move · Tap: left · 2-finger tap: right\n2-finger hold: drag · Bezel: left / right click"
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -529,10 +534,9 @@ fun AirMouseScreen(
                 }
             }
 
-            Spacer(Modifier.weight(1f))
-
             TypeButton(
-                enabled = activeLink == LinkState.Connected,
+                enabled = typingConnected,
+                label = if (isTv) "Type text to TV" else "Type text to PC",
                 onClick = { openTyping() },
             )
             Text(
@@ -541,8 +545,6 @@ fun AirMouseScreen(
                 fontSize = 9.sp,
                 modifier = Modifier.padding(top = 2.dp),
             )
-
-            Spacer(Modifier.weight(1f))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -554,21 +556,6 @@ fun AirMouseScreen(
                 ) {
                     airMouse.recenter()
                     rotaryFocusTick++
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                ActionChip(
-                    label = "Dwell",
-                    selected = dwellEnabled,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    val next = !dwellEnabled
-                    dwellEnabled = next
-                    airMouse.setDwellEnabled(next)
-                    hint = if (next) "Dwell click on" else "Dwell click off"
-                    scope.launch {
-                        delay(1_100)
-                        if (hint?.startsWith("Dwell click") == true) hint = null
-                    }
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
                 ActionChip(
@@ -605,11 +592,12 @@ fun AirMouseScreen(
         if (calibrationChooser) {
             CalibrationChooser(
                 activeSlot = airMouse.activeProfileSlot(),
-                profiles = List(WristCalibrationStore.SLOT_COUNT) { slot ->
-                    airMouse.profileCalibration(slot) != null
+                profiles = List(airMouse.profileSlotCount()) { slot ->
+                    airMouse.hasCalibrationProfile(slot)
                 },
+                isTv = isTv,
                 onProfile = { slot ->
-                    if (airMouse.profileCalibration(slot) != null) {
+                    if (airMouse.hasCalibrationProfile(slot)) {
                         airMouse.applyProfile(slot)
                         calibrationChooser = false
                         hint = "Profile ${slot + 1} loaded"
@@ -664,7 +652,13 @@ fun AirMouseScreen(
 
         if (fixStepChooser && calibration?.previewing == true) {
             StepFixChooser(
-                onStep = { step ->
+                absolute = calibration.absolute,
+                onWristStep = { step ->
+                    fixStepChooser = false
+                    airMouse.reeditCalibrationStep(step)
+                    rotaryFocusTick++
+                },
+                onAbsoluteStep = { step ->
                     fixStepChooser = false
                     airMouse.reeditCalibrationStep(step)
                     rotaryFocusTick++
@@ -683,6 +677,8 @@ fun AirMouseScreen(
                 onTextChange = { draftText = it },
                 onSend = { submitTyping(draftText) },
                 onCancel = { closeTyping() },
+                title = if (isTv) "Type to TV" else "Type to Windows",
+                accent = if (isTv) OrbitColor.Tv else OrbitColor.Windows,
             )
         }
     }
@@ -692,19 +688,25 @@ fun AirMouseScreen(
 private fun CalibrationChooser(
     activeSlot: Int,
     profiles: List<Boolean>,
+    isTv: Boolean,
     onProfile: (Int) -> Unit,
     onFull: () -> Unit,
     onQuick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val accent = if (isTv) OrbitColor.Tv else OrbitColor.Windows
     CalibrationScrim {
         Text(
-            text = "Calibrate",
+            text = if (isTv) "TV screen profiles" else "PC wrist profiles",
             style = MaterialTheme.typography.title3,
             color = OrbitColor.Text,
         )
         Text(
-            text = "Aim at each target, then tap Capture when steady. Nothing is timed.",
+            text = if (isTv) {
+                "Point at each TV target, then tap Capture when steady. Nothing is timed. TV calibration is separate from PC calibration."
+            } else {
+                "PC Air Mouse uses wrist pointing. Aim at each target, then tap Capture when steady. Nothing is timed. PC calibration is separate from TV calibration."
+            },
             color = OrbitColor.Muted,
             fontSize = 9.sp,
             textAlign = TextAlign.Center,
@@ -735,9 +737,9 @@ private fun CalibrationChooser(
             modifier = Modifier.fillMaxWidth(0.88f),
         )
         OrbitActionChip(
-            label = "Full setup (3 poses)",
+            label = if (isTv) "Full setup (5 poses)" else "Full setup (3 poses)",
             selected = true,
-            accent = OrbitColor.Windows,
+            accent = accent,
             onClick = onFull,
             modifier = Modifier.fillMaxWidth(0.88f),
         )
@@ -762,7 +764,19 @@ private fun CalibrationOverlay(
     onFix: () -> Unit,
     onRestart: () -> Unit,
 ) {
-    val steps = if (state.mode == CalibrationMode.FULL) {
+    val accent = if (state.absolute) OrbitColor.Tv else OrbitColor.Windows
+    val absoluteSteps = if (state.mode == CalibrationMode.FULL) {
+        listOf(
+            CalibrationStep.CENTRE,
+            CalibrationStep.TOP_LEFT,
+            CalibrationStep.TOP_RIGHT,
+            CalibrationStep.BOTTOM_RIGHT,
+            CalibrationStep.BOTTOM_LEFT,
+        )
+    } else {
+        listOf(CalibrationStep.CENTRE)
+    }
+    val wristSteps = if (state.mode == CalibrationMode.FULL) {
         listOf(
             WristCalibStep.CENTRE,
             WristCalibStep.RIGHT,
@@ -771,7 +785,25 @@ private fun CalibrationOverlay(
     } else {
         listOf(WristCalibStep.CENTRE)
     }
-    val index = steps.indexOf(state.step).coerceAtLeast(0)
+    val stepLabel: String
+    val stepPrompt: String
+    val stepIndex: Int
+    val stepCount: Int
+    if (state.absolute) {
+        stepLabel = state.absoluteStep.short
+        stepPrompt = if (state.absoluteStep == CalibrationStep.CENTRE) {
+            "Aim at the centre of your TV screen"
+        } else {
+            state.absoluteStep.prompt
+        }
+        stepIndex = absoluteSteps.indexOf(state.absoluteStep).coerceAtLeast(0)
+        stepCount = absoluteSteps.size
+    } else {
+        stepLabel = state.step.short
+        stepPrompt = state.step.prompt
+        stepIndex = wristSteps.indexOf(state.step).coerceAtLeast(0)
+        stepCount = wristSteps.size
+    }
     val stability by animateFloatAsState(
         targetValue = state.stability.coerceIn(0f, 1f),
         animationSpec = tween(140),
@@ -786,13 +818,17 @@ private fun CalibrationOverlay(
                 color = OrbitColor.Text,
             )
             Text(
-                text = "Move your wrist. Both this dot and the PC cursor should glide smoothly.",
-                color = OrbitColor.Windows,
+                text = if (state.absolute) {
+                    "Move your wrist. Both this dot and the TV cursor should glide smoothly."
+                } else {
+                    "Move your wrist. Both this dot and the PC cursor should glide smoothly."
+                },
+                color = accent,
                 fontSize = 9.sp,
                 textAlign = TextAlign.Center,
                 lineHeight = 12.sp,
             )
-            PreviewScreen(preview, Modifier.size(176.dp, 96.dp))
+            PreviewScreen(preview, Modifier.size(176.dp, 96.dp), accent)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -800,16 +836,19 @@ private fun CalibrationOverlay(
                 ActionChip(
                     label = "Slow",
                     selected = sensitivity == Sensitivity.SLOW,
+                    accent = accent,
                     modifier = Modifier.weight(1f),
                 ) { onSensitivity(Sensitivity.SLOW) }
                 ActionChip(
                     label = "Normal",
                     selected = sensitivity == Sensitivity.NORMAL,
+                    accent = accent,
                     modifier = Modifier.weight(1f),
                 ) { onSensitivity(Sensitivity.NORMAL) }
                 ActionChip(
                     label = "Fast",
                     selected = sensitivity == Sensitivity.FAST,
+                    accent = accent,
                     modifier = Modifier.weight(1f),
                 ) { onSensitivity(Sensitivity.FAST) }
             }
@@ -820,6 +859,7 @@ private fun CalibrationOverlay(
                 ActionChip(
                     label = "Save",
                     selected = true,
+                    accent = accent,
                     modifier = Modifier.weight(1f),
                 ) { onCommit() }
                 ActionChip(
@@ -833,22 +873,30 @@ private fun CalibrationOverlay(
             }
         } else {
             Text(
-                text = "${state.step.short} · ${index + 1}/${steps.size}",
+                text = "$stepLabel · ${stepIndex + 1}/$stepCount",
                 style = MaterialTheme.typography.title3,
                 color = OrbitColor.Text,
             )
             Text(
-                text = state.step.prompt,
-                color = OrbitColor.Windows,
+                text = stepPrompt,
+                color = accent,
                 fontSize = 10.sp,
                 textAlign = TextAlign.Center,
                 lineHeight = 13.sp,
             )
-            CalibrationTarget(
-                step = state.step,
-                captured = state.captured,
-                modifier = Modifier.size(150.dp, 84.dp),
-            )
+            if (state.absolute) {
+                AbsoluteCalibrationTarget(
+                    step = state.absoluteStep,
+                    captured = state.absoluteCaptured,
+                    modifier = Modifier.size(150.dp, 84.dp),
+                )
+            } else {
+                CalibrationTarget(
+                    step = state.step,
+                    captured = state.captured,
+                    modifier = Modifier.size(150.dp, 84.dp),
+                )
+            }
             StabilityBar(stability)
             Text(
                 text = when {
@@ -865,7 +913,7 @@ private fun CalibrationOverlay(
             OrbitActionChip(
                 label = "Capture",
                 selected = true,
-                accent = OrbitColor.Windows,
+                accent = accent,
                 onClick = onCapture,
                 modifier = Modifier.fillMaxWidth(0.72f),
             )
@@ -888,7 +936,9 @@ private fun CalibrationOverlay(
 
 @Composable
 private fun StepFixChooser(
-    onStep: (WristCalibStep) -> Unit,
+    absolute: Boolean,
+    onWristStep: (WristCalibStep) -> Unit,
+    onAbsoluteStep: (CalibrationStep) -> Unit,
     onRetryAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -905,18 +955,40 @@ private fun StepFixChooser(
             textAlign = TextAlign.Center,
             lineHeight = 11.sp,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(0.92f),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            ActionChip(label = "Centre", modifier = Modifier.weight(1f)) {
-                onStep(WristCalibStep.CENTRE)
+        if (absolute) {
+            val rows = listOf(
+                listOf(CalibrationStep.CENTRE, CalibrationStep.TOP_LEFT),
+                listOf(CalibrationStep.TOP_RIGHT, CalibrationStep.BOTTOM_RIGHT),
+                listOf(CalibrationStep.BOTTOM_LEFT),
+            )
+            rows.forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(0.92f),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    row.forEach { step ->
+                        ActionChip(
+                            label = step.short,
+                            modifier = Modifier.weight(1f),
+                        ) { onAbsoluteStep(step) }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
             }
-            ActionChip(label = "Right", modifier = Modifier.weight(1f)) {
-                onStep(WristCalibStep.RIGHT)
-            }
-            ActionChip(label = "Top", modifier = Modifier.weight(1f)) {
-                onStep(WristCalibStep.TOP)
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(0.92f),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                ActionChip(label = "Centre", modifier = Modifier.weight(1f)) {
+                    onWristStep(WristCalibStep.CENTRE)
+                }
+                ActionChip(label = "Right", modifier = Modifier.weight(1f)) {
+                    onWristStep(WristCalibStep.RIGHT)
+                }
+                ActionChip(label = "Top", modifier = Modifier.weight(1f)) {
+                    onWristStep(WristCalibStep.TOP)
+                }
             }
         }
         OrbitActionChip(
@@ -987,6 +1059,62 @@ private fun CalibrationTarget(
 }
 
 @Composable
+private fun AbsoluteCalibrationTarget(
+    step: CalibrationStep,
+    captured: Set<CalibrationStep>,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier) {
+        val radius = CornerRadius(8.dp.toPx())
+        drawRoundRect(color = OrbitColor.Surface, cornerRadius = radius)
+        drawRoundRect(
+            color = OrbitColor.Border,
+            cornerRadius = radius,
+            style = Stroke(1.dp.toPx()),
+        )
+        val grid = OrbitColor.Text.copy(alpha = 0.08f)
+        val inset = 10.dp.toPx()
+        for (i in 1..3) {
+            val gx = inset + (size.width - inset * 2f) * i / 4f
+            drawLine(grid, Offset(gx, inset), Offset(gx, size.height - inset), 1.dp.toPx())
+        }
+        for (i in 1..2) {
+            val gy = inset + (size.height - inset * 2f) * i / 3f
+            drawLine(grid, Offset(inset, gy), Offset(size.width - inset, gy), 1.dp.toPx())
+        }
+        drawRect(
+            color = OrbitColor.Text.copy(alpha = 0.12f),
+            topLeft = Offset(inset, inset),
+            size = Size(size.width - inset * 2f, size.height - inset * 2f),
+            style = Stroke(1.dp.toPx()),
+        )
+
+        fun dot(step: CalibrationStep): Offset = when (step) {
+            CalibrationStep.CENTRE -> center
+            CalibrationStep.TOP_LEFT -> Offset(inset, inset)
+            CalibrationStep.TOP_RIGHT -> Offset(size.width - inset, inset)
+            CalibrationStep.BOTTOM_RIGHT -> Offset(size.width - inset, size.height - inset)
+            CalibrationStep.BOTTOM_LEFT -> Offset(inset, size.height - inset)
+        }
+
+        for (done in captured) {
+            drawCircle(OrbitColor.Muted.copy(alpha = 0.65f), 3.dp.toPx(), dot(done))
+        }
+        val target = dot(step)
+        drawCircle(OrbitColor.Tv.copy(alpha = 0.22f), 12.dp.toPx(), target)
+        drawCircle(OrbitColor.Tv, 4.dp.toPx(), target)
+        if (step == CalibrationStep.CENTRE) {
+            drawCircle(
+                OrbitColor.Tv.copy(alpha = 0.5f),
+                20.dp.toPx(),
+                center,
+                style = Stroke(1.dp.toPx()),
+            )
+        }
+    }
+}
+
+@Composable
 private fun StabilityBar(stability: Float) {
     Box(
         modifier = Modifier
@@ -1021,7 +1149,7 @@ private fun CalibrationScrim(content: @Composable ColumnScope.() -> Unit) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 18.dp),
+                .padding(horizontal = 12.dp, vertical = 44.dp),
             content = content,
         )
     }
@@ -1031,6 +1159,7 @@ private fun CalibrationScrim(content: @Composable ColumnScope.() -> Unit) {
 private fun PreviewScreen(
     point: PointerPreview?,
     modifier: Modifier = Modifier.size(200.dp, 112.dp),
+    accent: Color = OrbitColor.Windows,
 ) {
     val x = (point?.x ?: 0.5f).coerceIn(0f, 1f)
     val y = (point?.y ?: 0.5f).coerceIn(0f, 1f)
@@ -1063,8 +1192,8 @@ private fun PreviewScreen(
             x = inset + (size.width - inset * 2f) * x,
             y = inset + (size.height - inset * 2f) * y,
         )
-        drawCircle(OrbitColor.Windows.copy(alpha = 0.24f), 9.dp.toPx(), dot)
-        drawCircle(OrbitColor.Windows, 4.dp.toPx(), dot)
+        drawCircle(accent.copy(alpha = 0.24f), 9.dp.toPx(), dot)
+        drawCircle(accent, 4.dp.toPx(), dot)
         drawCircle(OrbitColor.Background, 1.4.dp.toPx(), dot)
     }
 }
@@ -1072,6 +1201,7 @@ private fun PreviewScreen(
 @Composable
 private fun TypeButton(
     enabled: Boolean,
+    label: String,
     onClick: () -> Unit,
 ) {
     val shape = OrbitColor.ButtonShape
@@ -1087,7 +1217,7 @@ private fun TypeButton(
                 shape = shape,
             )
             .clickable(onClick = onClick)
-            .semantics { contentDescription = "Type text to PC" },
+            .semantics { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
@@ -1108,19 +1238,23 @@ private fun TypeButton(
 }
 
 @Composable
-private fun TypingOverlay(
+internal fun TypingOverlay(
     text: String,
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
     onCancel: () -> Unit,
+    title: String = "Type to PC",
+    accent: Color = OrbitColor.Windows,
+    multiline: Boolean = true,
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val currentOnSend by rememberUpdatedState(onSend)
 
     LaunchedEffect(Unit) {
-        delay(60)
+        delay(100)
         runCatching { focusRequester.requestFocus() }
+        delay(140)
         keyboard?.show()
     }
     DisposableEffect(Unit) {
@@ -1129,12 +1263,16 @@ private fun TypingOverlay(
 
     CalibrationScrim {
         Text(
-            text = "Type to PC",
+            text = title,
             style = MaterialTheme.typography.title3,
             color = OrbitColor.Text,
         )
         Text(
-            text = "Type or use Gboard mic, then tap Send.",
+            text = if (multiline) {
+                "Type or use Gboard mic. Enter adds a line; Send delivers it."
+            } else {
+                "Type or use Gboard mic, then tap Send."
+            },
             color = OrbitColor.Muted,
             fontSize = 9.sp,
             textAlign = TextAlign.Center,
@@ -1144,10 +1282,17 @@ private fun TypingOverlay(
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .heightIn(min = 42.dp, max = 82.dp)
+                .heightIn(min = 42.dp, max = 96.dp)
                 .clip(fieldShape)
                 .background(OrbitColor.Surface)
-                .border(1.dp, OrbitColor.Windows.copy(alpha = 0.7f), fieldShape)
+                .border(1.dp, accent.copy(alpha = 0.7f), fieldShape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {
+                    focusRequester.requestFocus()
+                    keyboard?.show()
+                }
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -1165,7 +1310,8 @@ private fun TypingOverlay(
                     .fillMaxWidth()
                     .focusRequester(focusRequester)
                     .onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyUp &&
+                        if (!multiline &&
+                            event.type == KeyEventType.KeyUp &&
                             (event.key == Key.Enter || event.key == Key.NumPadEnter) &&
                             !event.isShiftPressed
                         ) {
@@ -1181,13 +1327,15 @@ private fun TypingOverlay(
                     fontSize = 12.sp,
                     lineHeight = 15.sp,
                 ),
-                cursorBrush = SolidColor(OrbitColor.Windows),
-                singleLine = true,
+                cursorBrush = SolidColor(accent),
+                singleLine = !multiline,
+                minLines = 1,
+                maxLines = if (multiline) 3 else 1,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
                     autoCorrectEnabled = true,
                     keyboardType = KeyboardType.Text,
-                    imeAction = ImeAction.Send,
+                    imeAction = if (multiline) ImeAction.Default else ImeAction.Send,
                 ),
                 keyboardActions = KeyboardActions(
                     onSend = {
@@ -1223,7 +1371,7 @@ private fun TypingOverlay(
             OrbitActionChip(
                 label = "Send",
                 selected = true,
-                accent = OrbitColor.Windows,
+                accent = accent,
                 enabled = text.isNotEmpty(),
                 onClick = {
                     if (text.isNotEmpty()) {
@@ -1241,13 +1389,14 @@ private fun TypingOverlay(
 private fun ActionChip(
     label: String,
     selected: Boolean = false,
+    accent: Color = OrbitColor.Windows,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     OrbitActionChip(
         label = label,
         selected = selected,
-        accent = OrbitColor.Windows,
+        accent = accent,
         onClick = onClick,
         modifier = modifier,
     )

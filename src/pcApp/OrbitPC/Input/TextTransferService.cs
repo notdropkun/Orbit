@@ -144,7 +144,7 @@ public sealed class TextTransferService
                 Report(TextStatus.Error);
                 return;
             case TextAssembleStatus.Complete when result.Text is { Length: > 0 } text:
-                _ = Task.Run(() => Deliver(text));
+                Deliver(text);
                 return;
         }
     }

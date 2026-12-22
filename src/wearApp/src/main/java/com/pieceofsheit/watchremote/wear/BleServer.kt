@@ -22,8 +22,10 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.ParcelUuid
 import android.util.Log
+import com.pieceofsheit.watchremote.shared.DeviceNames
 import com.pieceofsheit.watchremote.shared.OrbitCue
 import com.pieceofsheit.watchremote.shared.OrbitSoundEngine
+import com.pieceofsheit.watchremote.shared.PowerPolicy
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -260,6 +262,7 @@ object BleServer {
             sensitivity = level,
             batteryPercent = battery?.percent ?: 0,
             charging = battery?.charging ?: false,
+            name = WatchIdentity.name(ctx),
         )
         synchronized(lock) { enqueue(packet) }
     }
@@ -447,7 +450,7 @@ object BleServer {
         }
         heartbeatJob = newScope.launch {
             while (isActive) {
-                delay(4_000)
+                delay(PowerPolicy.HEARTBEAT_INTERVAL_MS)
                 if (synchronized(lock) { _state.value.link == LinkState.Connected }) {
                     sendHeartbeatNow()
                 }
@@ -776,7 +779,7 @@ object BleServer {
             val (next, outcome) = PairingLogic.onPairRequest(
                 state = pairing,
                 tokenHex = request.tokenHex,
-                name = request.name,
+                name = DeviceNames.display(request.name, "PC"),
                 nowMs = System.currentTimeMillis(),
                 storedTokenHex = store?.tokenHex,
             )
@@ -864,11 +867,26 @@ object BleServer {
             is PcIncoming.PairRequest -> onPairRequest(device, incoming)
             PcIncoming.PairCancelled -> cancelPairing()
             PcIncoming.Unpair -> forgetPc()
-            PcIncoming.HeartbeatAck -> Unit
+            is PcIncoming.HeartbeatAck -> {
+                val name = DeviceNames.normalize(incoming.pcName) ?: return
+                val pcStore = store ?: return
+                if (name == pcStore.name) return
+                val ctx = context ?: return
+                synchronized(lock) {
+                    pcStore.updateName(name)
+                    _state.value = _state.value.copy(pcName = name)
+                }
+                scope?.launch { WatchEcosystemPublisher.publish(ctx) }
+            }
             is PcIncoming.TextStatus -> _textStatus.value = incoming.code
             is PcIncoming.PcAppsChunk -> {
                 val list = appsAssembler.add(incoming)
                 if (list != null) _pcApps.value = list
+            }
+            is PcIncoming.NowPlaying -> {
+                PcMediaState.update(incoming.raw)
+                val ctx = context ?: return
+                scope?.launch { WatchEcosystemPublisher.publish(ctx) }
             }
             is PcIncoming.Unknown -> Unit
         }

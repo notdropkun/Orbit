@@ -1,17 +1,16 @@
 package com.pieceofsheit.watchremote.wear
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,19 +18,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -40,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,6 +57,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Text
 import com.pieceofsheit.watchremote.shared.DiscoveredTv
+import com.pieceofsheit.watchremote.shared.OrbitCue
+import com.pieceofsheit.watchremote.shared.OrbitMotion
+import com.pieceofsheit.watchremote.shared.OrbitSoundEngine
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -66,46 +69,52 @@ fun HubScreen(
     pc: BleState,
     phone: DeviceState,
     tv: TvClientState = TvClientState(),
+    transport: PhoneTransport? = null,
+    pendingCount: Int = 0,
     onWindows: () -> Unit,
     onAndroid: () -> Unit,
     onTv: () -> Unit = {},
+    onPairTv: (DiscoveredTv) -> Unit = {},
+    onApprovePairTv: () -> Unit = {},
+    onCancelPairTv: () -> Unit = {},
     onSettings: () -> Unit,
-    onPairDiscoveredTv: (DiscoveredTv) -> Unit = {},
-    onApproveDiscoveredTv: () -> Unit = {},
-    onCancelDiscoveredTv: () -> Unit = {},
-    onDismissDiscoveredTv: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     var pressed by remember { mutableStateOf(HubTarget.None) }
+    var dismissedTvIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val haptics = LocalHapticFeedback.current
-    val hasTv = tv.paired
+    val hasTv = tv.paired || tv.availableTvs.isNotEmpty()
+    val live = pc.link == LinkState.Connected ||
+        phone.link == LinkState.Connected ||
+        (hasTv && tv.link == LinkState.Connected)
+    val connecting = !live && (
+        pc.link == LinkState.Connecting ||
+            phone.link == LinkState.Connecting ||
+            (hasTv && tv.link == LinkState.Connecting)
+        )
 
-    // Passively listen for Android TVs broadcasting "Pair New Device" only while
-    // on Home and no TV is paired yet, avoiding continuous Wi-Fi multicast locks.
-    DisposableEffect(hasTv) {
-        if (!hasTv) WifiTvClient.startDiscovery(context)
-        onDispose { WifiTvClient.stopDiscovery() }
+    LaunchedEffect(tv.availableTvs, tv.paired) {
+        if (tv.paired || tv.availableTvs.isEmpty()) dismissedTvIds = arrayListOf()
+    }
+    val foundTv = if (!tv.paired) {
+        tv.availableTvs.firstOrNull { it.id !in dismissedTvIds }
+    } else {
+        null
     }
 
     fun activate(target: HubTarget) {
         val action = when (target) {
             HubTarget.Windows -> onWindows
             HubTarget.Android -> onAndroid
-            HubTarget.Tv -> onTv
+            HubTarget.Tv -> if (hasTv) onTv else null
             HubTarget.Settings -> onSettings
             HubTarget.None -> null
         }
         if (action != null) {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            OrbitSoundEngine.play(context, OrbitCue.TAP, 0.25f)
             action()
         }
-    }
-
-    val pendingTvConfirm = tv.pairing as? PairingUi.Confirm
-    val discoveredCandidate = if (!hasTv && pendingTvConfirm == null) {
-        tv.availableTvs.firstOrNull { it.pairingActive }
-    } else {
-        null
     }
 
     Box(
@@ -120,7 +129,7 @@ fun HubScreen(
                             offset.y,
                             size.width.toFloat(),
                             size.height.toFloat(),
-                            hasTv = hasTv,
+                            hasTv,
                         )
                         pressed = target
                         if (target != HubTarget.None) {
@@ -136,227 +145,295 @@ fun HubScreen(
                                 offset.y,
                                 size.width.toFloat(),
                                 size.height.toFloat(),
-                                hasTv = hasTv,
+                                hasTv,
                             ),
                         )
                     },
                 )
             }
             .semantics {
-                contentDescription =
-                    "Orbit. Windows ${pc.pcName ?: "not paired"}, ${statusLabel(pc.link)}. " +
-                    "Android ${phone.name ?: "not paired"}, ${statusLabel(phone.link)}." +
-                    if (hasTv) " TV ${tv.tvName ?: "paired"}, ${statusLabel(tv.link)}." else ""
+                contentDescription = buildString {
+                    append("Orbit. PC ${pc.pcName ?: "not paired"}, ${statusLabel(pc.link)}. ")
+                    append("Phone ${phone.name ?: "not paired"}, ${statusLabel(phone.link)}. ")
+                    if (hasTv) {
+                        append("Android TV ${tv.tvName ?: "not paired"}, ${statusLabel(tv.link)}. ")
+                    }
+                    append("Settings.")
+                }
                 customActions = buildList {
-                    add(CustomAccessibilityAction("Windows") { onWindows(); true })
-                    add(CustomAccessibilityAction("Android") { onAndroid(); true })
+                    add(CustomAccessibilityAction("PC") { onWindows(); true })
+                    add(CustomAccessibilityAction("Phone") { onAndroid(); true })
                     if (hasTv) add(CustomAccessibilityAction("Android TV") { onTv(); true })
                     add(CustomAccessibilityAction("Settings") { onSettings(); true })
                 }
             },
     ) {
         val activeAccent = orbitAccentColor()
-        HubCanvas(pressed = pressed, hasTv = hasTv, accent = activeAccent)
+        HubCanvas(
+            pressed = pressed,
+            accent = activeAccent,
+            live = live,
+            connecting = connecting,
+            hasTv = hasTv,
+        )
 
-        if (!hasTv) {
-            OrbitRing(modifier = Modifier.align(Alignment.Center))
-
+        if (hasTv) {
+            // Four wedges: PC top, Android right, TV bottom, Settings left.
             DeviceBlock(
-                label = "Windows",
-                name = pc.pcName ?: "Not paired",
+                label = "PC",
+                name = pc.pcName ?: "PC",
                 link = pc.link,
-                paired = pc.paired,
                 accent = activeAccent,
                 glyph = DeviceGlyph.Monitor,
                 alignEnd = false,
+                textAlign = TextAlign.Center,
+                dimmed = false,
                 pressed = pressed == HubTarget.Windows,
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 32.dp, top = 30.dp)
-                    .widthIn(max = 150.dp),
+                    .align(Alignment.TopCenter)
+                    .padding(top = 22.dp)
+                    .widthIn(max = 108.dp),
             )
 
             DeviceBlock(
                 label = "Android",
-                name = phone.name ?: "Not paired",
+                name = phone.name ?: "Phone",
                 link = phone.link,
-                paired = phone.paired,
                 accent = activeAccent,
                 glyph = DeviceGlyph.Phone,
                 alignEnd = true,
+                textAlign = TextAlign.End,
+                dimmed = false,
                 pressed = pressed == HubTarget.Android,
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 32.dp, bottom = 44.dp)
-                    .widthIn(max = 150.dp),
-            )
-        } else {
-            // 3-slice pie layout: Left = Computer, Right = Android, Lower = Android TV.
-            DeviceBlock(
-                label = "PC",
-                name = pc.pcName ?: "Windows",
-                link = pc.link,
-                paired = pc.paired,
-                accent = activeAccent,
-                glyph = DeviceGlyph.Monitor,
-                alignEnd = false,
-                compact = true,
-                pressed = pressed == HubTarget.Windows,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 24.dp, top = 46.dp)
-                    .widthIn(max = 94.dp),
-            )
-
-            DeviceBlock(
-                label = "Phone",
-                name = phone.name ?: "Android",
-                link = phone.link,
-                paired = phone.paired,
-                accent = activeAccent,
-                glyph = DeviceGlyph.Phone,
-                alignEnd = true,
-                compact = true,
-                pressed = pressed == HubTarget.Android,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = 24.dp, top = 46.dp)
-                    .widthIn(max = 94.dp),
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 16.dp)
+                    .widthIn(max = 92.dp),
             )
 
             DeviceBlock(
                 label = "TV",
-                name = tv.tvName ?: "Android TV",
-                link = tv.link,
-                paired = tv.paired,
+                name = tv.tvName ?: "TV",
+                link = if (tv.paired) tv.link else LinkState.NotPaired,
                 accent = activeAccent,
                 glyph = DeviceGlyph.Tv,
                 alignEnd = false,
-                centerHorizontal = true,
-                compact = true,
+                textAlign = TextAlign.Center,
+                dimmed = !tv.paired,
                 pressed = pressed == HubTarget.Tv,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 16.dp)
-                    .widthIn(max = 122.dp),
+                    .padding(bottom = 24.dp)
+                    .widthIn(max = 108.dp),
             )
 
-            // Center settings ring inside the pie hub.
-            val ringScale by animateFloatAsState(
-                targetValue = if (pressed == HubTarget.Settings) 0.90f else 1f,
-                animationSpec = spring(dampingRatio = 0.65f, stiffness = 450f),
-                label = "center-gear-scale",
+            DeviceBlock(
+                label = "Settings",
+                name = null,
+                link = null,
+                accent = activeAccent,
+                glyph = DeviceGlyph.Settings,
+                alignEnd = false,
+                textAlign = TextAlign.Start,
+                dimmed = false,
+                pressed = pressed == HubTarget.Settings,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 16.dp)
+                    .widthIn(max = 90.dp),
+            )
+        } else {
+            // No TV yet: PC upper-left, Phone lower-right, small settings button in the centre.
+            DeviceBlock(
+                label = "PC",
+                name = pc.pcName ?: "PC",
+                link = pc.link,
+                accent = activeAccent,
+                glyph = DeviceGlyph.Monitor,
+                alignEnd = false,
+                textAlign = TextAlign.Start,
+                dimmed = false,
+                pressed = pressed == HubTarget.Windows,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 30.dp, top = 38.dp)
+                    .widthIn(max = 116.dp),
+            )
+
+            DeviceBlock(
+                label = "Phone",
+                name = phone.name ?: "Phone",
+                link = phone.link,
+                accent = activeAccent,
+                glyph = DeviceGlyph.Phone,
+                alignEnd = true,
+                textAlign = TextAlign.End,
+                dimmed = false,
+                pressed = pressed == HubTarget.Android,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 30.dp, bottom = 38.dp)
+                    .widthIn(max = 116.dp),
+            )
+
+            val gearScale by animateFloatAsState(
+                targetValue = if (pressed == HubTarget.Settings) 0.86f else 1f,
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f),
+                label = "gear-press",
             )
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .graphicsLayer { scaleX = ringScale; scaleY = ringScale },
+                    .size(22.dp)
+                    .graphicsLayer {
+                        scaleX = gearScale
+                        scaleY = gearScale
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                OrbitIcon(
-                    glyph = OrbitGlyph.Settings,
-                    tint = if (pressed == HubTarget.Settings) OrbitColor.Text else OrbitColor.Muted,
-                    size = 16.dp,
-                )
+                DeviceGlyphCanvas(glyph = DeviceGlyph.Settings, accent = activeAccent)
             }
         }
 
-        // Proactive Home discovery banner when TV clicks "Pair New Device" over Wi-Fi.
-        AnimatedVisibility(
-            visible = discoveredCandidate != null,
-            enter = fadeIn(tween(180)) + slideInVertically(
-                initialOffsetY = { -it / 2 },
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-            ),
-            exit = fadeOut(tween(140)),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 18.dp, start = 22.dp, end = 22.dp),
-        ) {
-            if (discoveredCandidate != null) {
-                OrbitCard(modifier = Modifier.fillMaxWidth(), accent = activeAccent) {
+        // Phone transport badge: Nearby / Internet plus queued command count.
+        val badge = buildString {
+            if (phone.paired && transport != null) append("PHONE · ${transport.label.uppercase()}")
+            if (pendingCount > 0) {
+                if (isNotEmpty()) append(" · ")
+                append("$pendingCount QUEUED")
+            }
+        }
+        if (badge.isNotEmpty()) {
+            Text(
+                text = badge,
+                color = if (pendingCount > 0) OrbitColor.Warn else OrbitColor.Muted,
+                fontSize = 7.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 10.dp, bottom = 8.dp),
+            )
+        }
+
+        val pairing = tv.pairing
+        if (pairing is PairingUi.Confirm) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(OrbitColor.Background.copy(alpha = 0.72f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                OrbitCard(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .widthIn(max = 190.dp),
+                    accent = activeAccent,
+                ) {
                     Text(
-                        text = "TV available to pair",
-                        color = activeAccent,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
+                        text = "Confirm TV code",
+                        fontSize = 11.sp,
+                        color = OrbitColor.Muted,
+                    )
+                    Text(
+                        text = pairing.code,
+                        fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        color = activeAccent,
                     )
                     Text(
-                        text = discoveredCandidate.name,
+                        text = pairing.name,
+                        fontSize = 11.sp,
                         color = OrbitColor.Text,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        OrbitActionChip(
-                            label = "Skip",
-                            onClick = { onDismissDiscoveredTv(discoveredCandidate.id) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        OrbitActionChip(
-                            label = "Pair",
-                            selected = true,
-                            accent = activeAccent,
-                            onClick = { onPairDiscoveredTv(discoveredCandidate) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 46.dp)
+                        .widthIn(max = 190.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OrbitActionChip(
+                        label = "Cancel",
+                        danger = true,
+                        onClick = onCancelPairTv,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OrbitActionChip(
+                        label = "Approve",
+                        selected = true,
+                        accent = activeAccent,
+                        onClick = onApprovePairTv,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
-        }
-
-        // Watch-side Approve dialog directly on Hub if paired from the Home popup.
-        AnimatedVisibility(
-            visible = pendingTvConfirm != null,
-            enter = fadeIn(tween(160)),
-            exit = fadeOut(tween(120)),
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 24.dp),
-        ) {
-            if (pendingTvConfirm != null) {
-                OrbitCard(modifier = Modifier.fillMaxWidth(), accent = activeAccent) {
+        } else if (foundTv != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(OrbitColor.Background.copy(alpha = 0.72f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                OrbitCard(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .widthIn(max = 190.dp),
+                    accent = activeAccent,
+                ) {
                     Text(
-                        text = "Pair ${pendingTvConfirm.name}",
-                        color = OrbitColor.Text,
+                        text = "TV found",
                         fontSize = 11.sp,
+                        color = OrbitColor.Muted,
+                    )
+                    Text(
+                        text = foundTv.name,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
+                        color = OrbitColor.Text,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = pendingTvConfirm.code,
-                        color = activeAccent,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
+                        text = "Pair this TV?",
+                        fontSize = 11.sp,
+                        color = OrbitColor.Muted,
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        OrbitActionChip(
-                            label = "Cancel",
-                            danger = true,
-                            onClick = onCancelDiscoveredTv,
-                            modifier = Modifier.weight(1f),
-                        )
-                        OrbitActionChip(
-                            label = "Approve",
-                            selected = true,
-                            accent = activeAccent,
-                            onClick = onApproveDiscoveredTv,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 46.dp)
+                        .widthIn(max = 190.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OrbitActionChip(
+                        label = "Later",
+                        onClick = {
+                            dismissedTvIds = ArrayList(dismissedTvIds).apply { add(foundTv.id) }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    OrbitActionChip(
+                        label = "Pair",
+                        selected = true,
+                        accent = activeAccent,
+                        onClick = { onPairTv(foundTv) },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
@@ -364,62 +441,70 @@ fun HubScreen(
 }
 
 @Composable
-private fun HubCanvas(pressed: HubTarget, hasTv: Boolean, accent: Color) {
+private fun HubCanvas(
+    pressed: HubTarget,
+    accent: Color,
+    live: Boolean,
+    connecting: Boolean,
+    hasTv: Boolean,
+) {
     val spatial = LocalOrbitStyle.current == OrbitUiStyle.SPATIAL
-    val winGlowAlpha by animateFloatAsState(
+    val context = LocalContext.current
+    val reduceMotion = remember(context) { OrbitMotion.isReduced(context) }
+    val sweepActive = live || connecting
+    val sweep = remember { Animatable(0f) }
+    LaunchedEffect(sweepActive, live, reduceMotion) {
+        if (!sweepActive || reduceMotion) {
+            sweep.snapTo(0f)
+            return@LaunchedEffect
+        }
+        val durationMillis = if (live) 16_000 else 2_600
+        while (true) {
+            sweep.snapTo(0f)
+            sweep.animateTo(
+                targetValue = 360f,
+                animationSpec = tween(durationMillis = durationMillis, easing = LinearEasing),
+            )
+        }
+    }
+    val pcGlowAlpha by animateFloatAsState(
         targetValue = if (pressed == HubTarget.Windows) 0.24f else 0.06f,
         animationSpec = tween(140),
-        label = "win-glow",
+        label = "pc-glow",
     )
-    val andGlowAlpha by animateFloatAsState(
+    val androidGlowAlpha by animateFloatAsState(
         targetValue = if (pressed == HubTarget.Android) 0.24f else 0.06f,
         animationSpec = tween(140),
-        label = "and-glow",
+        label = "android-glow",
     )
     val tvGlowAlpha by animateFloatAsState(
         targetValue = if (pressed == HubTarget.Tv) 0.24f else 0.06f,
         animationSpec = tween(140),
         label = "tv-glow",
     )
+    val settingsGlowAlpha by animateFloatAsState(
+        targetValue = if (pressed == HubTarget.Settings) 0.24f else 0.06f,
+        animationSpec = tween(140),
+        label = "settings-glow",
+    )
     Canvas(
         Modifier
             .fillMaxSize()
             .drawWithCache {
-                val radius = size.minDimension * 0.49f
+                val radius = size.minDimension * HubHitTest.OUTER_RADIUS_FRACTION
                 val center = Offset(size.width / 2f, size.height / 2f)
-                val ringRadius = if (hasTv) 18.dp.toPx() else 11.dp.toPx()
-                val ringColor = OrbitColor.Background
-                val slashWidth = 3.dp.toPx()
-
-                // 2-slice coordinates
-                val slash = Offset(
-                    x = cos(35.0 * PI / 180.0).toFloat(),
-                    y = -sin(35.0 * PI / 180.0).toFloat(),
-                )
-                val slashStart = center - slash * radius
-                val slashEnd = center + slash * radius
-
-                // 3-slice pie spokes (-90 deg up, 32 deg lower-right, 148 deg lower-left)
-                fun ray(deg: Double): Offset = Offset(
-                    cos(deg * PI / 180.0).toFloat(),
-                    sin(deg * PI / 180.0).toFloat(),
-                ) * radius
-                val upEnd = center + ray(-90.0)
-                val rightEnd = center + ray(32.0)
-                val leftEnd = center + ray(148.0)
-
-                val gearCenter = Offset(size.width / 2f, size.height * 0.93f)
-                val gearInner = 4.5.dp.toPx()
-                val gearOuter = 7.dp.toPx()
-                val gearStroke = 1.4.dp.toPx()
-                val tickGap = gearInner + 0.8.dp.toPx()
-                val tickWidth = 1.6.dp.toPx()
-                val ticks = (0 until 8).map { i ->
-                    val direction = Offset(
-                        cos(i * PI / 4.0).toFloat(),
-                        sin(i * PI / 4.0).toFloat(),
-                    )
-                    (gearCenter + direction * tickGap) to (gearCenter + direction * gearOuter)
+                val ringRadius = HubHitTest.centerRadius(size.width, size.height)
+                val gapWidth = 4.dp.toPx()
+                val rimRadius = radius * 0.945f
+                val cometColor = if (live) accent else OrbitColor.Warn
+                val cometAlpha = if (live) 0.82f else 0.6f
+                val cometStroke = 1.5.dp.toPx()
+                val cometStep = 4.2f
+                val cometTail = 7
+                val statusStroke = when {
+                    live -> accent
+                    connecting -> OrbitColor.Warn
+                    else -> OrbitColor.Border
                 }
 
                 onDrawBehind {
@@ -434,132 +519,124 @@ private fun HubCanvas(pressed: HubTarget, hasTv: Boolean, accent: Color) {
                         center = center,
                         style = Stroke(width = 1.4.dp.toPx()),
                     )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                accent.copy(alpha = winGlowAlpha),
-                                Color.Transparent,
-                            ),
-                            center = if (hasTv) {
-                                Offset(size.width * 0.24f, size.height * 0.36f)
-                            } else {
-                                Offset(size.width * 0.30f, size.height * 0.28f)
-                            },
-                            radius = radius * 1.1f,
-                        ),
-                        radius = radius,
-                        center = center,
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                accent.copy(alpha = andGlowAlpha),
-                                Color.Transparent,
-                            ),
-                            center = if (hasTv) {
-                                Offset(size.width * 0.76f, size.height * 0.36f)
-                            } else {
-                                Offset(size.width * 0.72f, size.height * 0.72f)
-                            },
-                            radius = radius * 1.1f,
-                        ),
-                        radius = radius,
-                        center = center,
-                    )
 
-                    if (!hasTv) {
-                        drawLine(
-                            color = ringColor,
-                            start = slashStart,
-                            end = slashEnd,
-                            strokeWidth = slashWidth,
-                            cap = StrokeCap.Round,
-                        )
-                        drawLine(
-                            color = OrbitColor.Border,
-                            start = slashStart,
-                            end = slashEnd,
-                            strokeWidth = 1.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                        drawCircle(color = ringColor, radius = ringRadius, center = center)
-
-                        val gearColor = if (pressed == HubTarget.Settings) {
-                            OrbitColor.Text
-                        } else {
-                            OrbitColor.Muted.copy(alpha = 0.85f)
-                        }
-                        drawCircle(
-                            color = gearColor,
-                            radius = gearInner,
-                            center = gearCenter,
-                            style = Stroke(width = gearStroke),
-                        )
-                        ticks.forEach { (start, end) ->
-                            drawLine(
-                                color = gearColor,
-                                start = start,
-                                end = end,
-                                strokeWidth = tickWidth,
-                                cap = StrokeCap.Round,
-                            )
-                        }
-                        drawCircle(color = gearColor, radius = 1.2.dp.toPx(), center = gearCenter)
-                    } else {
+                    fun wedgeGlow(alpha: Float, fx: Float, fy: Float) {
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(
-                                    accent.copy(alpha = tvGlowAlpha),
-                                    Color.Transparent,
-                                ),
-                                center = Offset(size.width * 0.50f, size.height * 0.78f),
-                                radius = radius * 0.95f,
+                                colors = listOf(accent.copy(alpha = alpha), Color.Transparent),
+                                center = Offset(size.width * fx, size.height * fy),
+                                radius = radius * 1.1f,
                             ),
                             radius = radius,
                             center = center,
                         )
-                        listOf(upEnd, rightEnd, leftEnd).forEach { end ->
+                    }
+
+                    if (hasTv) {
+                        wedgeGlow(pcGlowAlpha, 0.50f, 0.22f)
+                        wedgeGlow(androidGlowAlpha, 0.78f, 0.50f)
+                        wedgeGlow(tvGlowAlpha, 0.50f, 0.78f)
+                        wedgeGlow(settingsGlowAlpha, 0.22f, 0.50f)
+
+                        // Sharp X: PC top, Android right, TV bottom, Settings left.
+                        listOf(45.0, 135.0, 225.0, 315.0).forEach { deg ->
+                            val rad = deg * PI / 180.0
+                            val dir = Offset(cos(rad).toFloat(), sin(rad).toFloat())
+                            val end = center + dir * radius
                             drawLine(
-                                color = ringColor,
+                                color = OrbitColor.Background,
                                 start = center,
                                 end = end,
-                                strokeWidth = slashWidth,
-                                cap = StrokeCap.Round,
+                                strokeWidth = gapWidth,
+                                cap = StrokeCap.Butt,
                             )
                             drawLine(
-                                color = if (spatial) Color.White.copy(alpha = 0.16f) else OrbitColor.Border,
+                                color = if (spatial) Color.White.copy(alpha = 0.14f) else OrbitColor.Border,
                                 start = center,
                                 end = end,
                                 strokeWidth = 1.dp.toPx(),
-                                cap = StrokeCap.Round,
+                                cap = StrokeCap.Butt,
                             )
                         }
+                    } else {
+                        wedgeGlow(pcGlowAlpha, 0.28f, 0.28f)
+                        wedgeGlow(androidGlowAlpha, 0.72f, 0.72f)
+                        wedgeGlow(settingsGlowAlpha, 0.50f, 0.50f)
+
+                        // One sharp diagonal slash from bottom-left to top-right.
+                        listOf(-45.0, 135.0).forEach { deg ->
+                            val rad = deg * PI / 180.0
+                            val dir = Offset(cos(rad).toFloat(), sin(rad).toFloat())
+                            val end = center + dir * radius
+                            drawLine(
+                                color = OrbitColor.Background,
+                                start = center,
+                                end = end,
+                                strokeWidth = gapWidth,
+                                cap = StrokeCap.Butt,
+                            )
+                            drawLine(
+                                color = if (spatial) Color.White.copy(alpha = 0.14f) else OrbitColor.Border,
+                                start = center,
+                                end = end,
+                                strokeWidth = 1.dp.toPx(),
+                                cap = StrokeCap.Butt,
+                            )
+                        }
+
+                        // Small centre settings button.
                         drawCircle(color = OrbitColor.SurfaceVariant, radius = ringRadius, center = center)
                         drawCircle(
-                            color = if (pressed == HubTarget.Settings) OrbitColor.Text else Color.White.copy(alpha = 0.22f),
+                            color = statusStroke,
                             radius = ringRadius,
                             center = center,
-                            style = Stroke(width = 1.2.dp.toPx()),
+                            style = Stroke(width = 1.6.dp.toPx()),
                         )
+                        if (live || connecting) {
+                            drawCircle(
+                                color = statusStroke.copy(alpha = 0.35f),
+                                radius = ringRadius * 0.62f,
+                                center = center,
+                                style = Stroke(width = 1.2.dp.toPx()),
+                            )
+                        }
+                    }
+
+                    // Live "orbit" comet hugging the rim whenever a link is up.
+                    if (sweepActive) {
+                        val head = if (reduceMotion) 0f else sweep.value
+                        for (i in cometTail downTo 0) {
+                            val fade = 1f - i / (cometTail + 1f)
+                            rotate(degrees = head - i * cometStep, pivot = center) {
+                                drawArc(
+                                    color = cometColor.copy(alpha = cometAlpha * fade * fade),
+                                    startAngle = -cometStep / 2f,
+                                    sweepAngle = cometStep * 1.12f,
+                                    useCenter = false,
+                                    topLeft = Offset(center.x - rimRadius, center.y - rimRadius),
+                                    size = Size(rimRadius * 2f, rimRadius * 2f),
+                                    style = Stroke(width = cometStroke, cap = StrokeCap.Round),
+                                )
+                            }
+                        }
                     }
                 }
             },
     ) {}
 }
 
-private enum class DeviceGlyph { Monitor, Phone, Tv }
+private enum class DeviceGlyph { Monitor, Phone, Tv, Settings }
 
 @Composable
 private fun DeviceBlock(
     label: String,
-    name: String,
-    link: LinkState,
-    paired: Boolean,
+    name: String?,
+    link: LinkState?,
     accent: Color,
     glyph: DeviceGlyph,
     alignEnd: Boolean,
-    centerHorizontal: Boolean = false,
-    compact: Boolean = false,
+    textAlign: TextAlign,
+    dimmed: Boolean,
     pressed: Boolean,
     modifier: Modifier,
 ) {
@@ -568,76 +645,84 @@ private fun DeviceBlock(
         animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f),
         label = "device-press",
     )
-    val align = when {
-        centerHorizontal -> Alignment.CenterHorizontally
-        alignEnd -> Alignment.End
+    val horizontal = when (textAlign) {
+        TextAlign.Center -> Alignment.CenterHorizontally
+        TextAlign.End -> Alignment.End
         else -> Alignment.Start
     }
     Column(
-        modifier = modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        },
-        horizontalAlignment = align,
+        modifier = modifier
+            .alpha(if (dimmed) 0.45f else 1f)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+        horizontalAlignment = horizontal,
     ) {
         DeviceGlyphCanvas(glyph = glyph, accent = accent)
-        Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
+        Spacer(Modifier.size(3.dp))
         Text(
             text = label.uppercase(),
             color = accent,
-            fontSize = if (compact) 10.sp else 11.sp,
+            fontSize = 10.sp,
             fontFamily = FontFamily.Monospace,
-            letterSpacing = 1.2.sp,
+            letterSpacing = 1.1.sp,
             fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = name,
-            color = OrbitColor.Text,
-            fontSize = if (compact) 12.sp else 15.sp,
-            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            textAlign = when {
-                centerHorizontal -> TextAlign.Center
-                alignEnd -> TextAlign.End
-                else -> TextAlign.Start
-            },
+            textAlign = textAlign,
+            modifier = Modifier.fillMaxWidth(),
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (alignEnd) {
-                Text(
-                    text = statusLabel(link),
-                    color = OrbitColor.Muted,
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                )
-                Spacer(Modifier.size(4.dp))
-                StatusDot(link = link, diameter = 6.dp)
-            } else {
-                StatusDot(link = link, diameter = 6.dp)
-                Spacer(Modifier.size(4.dp))
-                Text(
-                    text = statusLabel(link),
-                    color = OrbitColor.Muted,
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                )
-            }
-        }
-        if (!compact) {
-            Spacer(Modifier.height(2.dp))
+        if (name != null) {
             Text(
-                text = "[${actionLabel(paired = paired, link = link)}]",
-                color = accent,
-                fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clip(OrbitColor.BadgeShape)
-                    .background(accent.copy(alpha = 0.12f))
-                    .border(1.dp, accent.copy(alpha = 0.35f), OrbitColor.BadgeShape)
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                text = name,
+                color = OrbitColor.Text,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = textAlign,
+                modifier = Modifier.fillMaxWidth(),
             )
+        }
+        if (link != null) {
+            Row(
+                modifier = if (textAlign == TextAlign.Center) Modifier.fillMaxWidth() else Modifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (textAlign == TextAlign.Center) {
+                    Arrangement.Center
+                } else {
+                    Arrangement.Start
+                },
+            ) {
+                if (alignEnd) {
+                    Text(
+                        text = statusLabel(link),
+                        color = OrbitColor.Muted,
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    StatusDot(link = link, diameter = 6.dp)
+                } else {
+                    StatusDot(link = link, diameter = 6.dp)
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                        text = statusLabel(link),
+                        color = OrbitColor.Muted,
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
@@ -648,11 +733,13 @@ private fun DeviceGlyphCanvas(glyph: DeviceGlyph, accent: Color) {
         DeviceGlyph.Monitor -> 22.dp
         DeviceGlyph.Phone -> 14.dp
         DeviceGlyph.Tv -> 24.dp
+        DeviceGlyph.Settings -> 16.dp
     }
     val height = when (glyph) {
         DeviceGlyph.Monitor -> 18.dp
         DeviceGlyph.Phone -> 20.dp
         DeviceGlyph.Tv -> 16.dp
+        DeviceGlyph.Settings -> 16.dp
     }
     Canvas(Modifier.size(width, height)) {
         val stroke = 1.4.dp.toPx()
@@ -718,20 +805,26 @@ private fun DeviceGlyphCanvas(glyph: DeviceGlyph, accent: Color) {
                     cap = StrokeCap.Round,
                 )
             }
+            DeviceGlyph.Settings -> {
+                val c = Offset(size.width / 2f, size.height / 2f)
+                val inner = size.minDimension * 0.24f
+                val outer = size.minDimension * 0.40f
+                drawCircle(color = accent, radius = inner, center = c, style = Stroke(width = stroke))
+                for (i in 0 until 8) {
+                    val rad = i * PI / 4.0
+                    val dir = Offset(cos(rad).toFloat(), sin(rad).toFloat())
+                    drawLine(
+                        color = accent,
+                        start = c + dir * (inner + 0.8.dp.toPx()),
+                        end = c + dir * outer,
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                }
+                drawCircle(color = accent, radius = 1.1.dp.toPx(), center = c)
+            }
         }
     }
 }
 
-private fun statusLabel(link: LinkState): String = when (link) {
-    LinkState.Connected -> "Connected"
-    LinkState.Connecting -> "Connecting"
-    LinkState.Disconnected -> "Disconnected"
-    LinkState.NotPaired -> "Not paired"
-}
-
-private fun actionLabel(paired: Boolean, link: LinkState): String = when {
-    !paired -> "PAIR"
-    link == LinkState.Connected -> "OPEN"
-    link == LinkState.Connecting -> "SYNC"
-    else -> "LINK"
-}
+private fun statusLabel(link: LinkState): String = link.statusLabel()

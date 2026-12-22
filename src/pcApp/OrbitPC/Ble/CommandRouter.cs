@@ -10,6 +10,7 @@ public sealed class CommandRouter
     private readonly Action _lockPc;
     private readonly Action? _getApps;
     private readonly Func<string, bool>? _openApp;
+    private readonly Action? _findPc;
 
     public CommandRouter(
         Action playPause,
@@ -19,7 +20,8 @@ public sealed class CommandRouter
         Action minimizeAll,
         Action lockPc,
         Action? getApps = null,
-        Func<string, bool>? openApp = null)
+        Func<string, bool>? openApp = null,
+        Action? findPc = null)
     {
         _playPause = playPause;
         _next = next;
@@ -29,6 +31,7 @@ public sealed class CommandRouter
         _lockPc = lockPc;
         _getApps = getApps;
         _openApp = openApp;
+        _findPc = findPc;
     }
 
     public event Action<int>? CloseAllCompleted;
@@ -64,6 +67,9 @@ public sealed class CommandRouter
             case PcCommands.GetApps:
                 _getApps?.Invoke();
                 return _getApps is not null;
+            case PcCommands.FindPc:
+                _findPc?.Invoke();
+                return _findPc is not null;
             default:
                 return false;
         }

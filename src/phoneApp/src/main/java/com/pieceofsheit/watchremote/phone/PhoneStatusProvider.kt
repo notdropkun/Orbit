@@ -29,6 +29,9 @@ object PhoneStatusProvider {
             ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
             ?.takeIf { it in 0..100 }
             ?: -1
+        val dndOn = notifications != null &&
+            notifications.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+        val nowPlaying = MediaControllerHelper.nowPlaying(context)
         return PhoneStatus(
             connected = true,
             volumePercent = percent,
@@ -45,6 +48,12 @@ object PhoneStatusProvider {
             recording = Recorder.isRecording,
             recordedSteps = Recorder.stepCount,
             message = message,
+            dndOn = dndOn,
+            mediaTitle = nowPlaying?.title,
+            mediaArtist = nowPlaying?.artist,
+            mediaSource = nowPlaying?.packageName ?: "phone",
+            freeBytes = runCatching { context.filesDir.usableSpace }.getOrNull(),
+            name = PhoneIdentity.name(context),
         )
     }
 }

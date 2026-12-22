@@ -9,15 +9,18 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
+import com.pieceofsheit.watchremote.shared.DeviceNames
 import com.pieceofsheit.watchremote.shared.DiscoveredTv
 import com.pieceofsheit.watchremote.shared.LanSecurity
 import com.pieceofsheit.watchremote.shared.OrbitAccent
 import com.pieceofsheit.watchremote.shared.OrbitCue
 import com.pieceofsheit.watchremote.shared.OrbitSoundEngine
 import com.pieceofsheit.watchremote.shared.OrbitThemeStore
+import com.pieceofsheit.watchremote.shared.PowerPolicy
 import com.pieceofsheit.watchremote.shared.TvAppInfo
 import com.pieceofsheit.watchremote.shared.TvAppsAssembler
 import com.pieceofsheit.watchremote.shared.TvCrypto
+import com.pieceofsheit.watchremote.shared.TvNames
 import com.pieceofsheit.watchremote.shared.TvNetworkConfig
 import com.pieceofsheit.watchremote.shared.TvOpcode
 import com.pieceofsheit.watchremote.shared.TvProtocol
@@ -59,7 +62,8 @@ data class TvClientState(
 )
 
 class TvWatchStore(context: Context) {
-    private val prefs = context.applicationContext
+    private val appContext = context.applicationContext
+    private val prefs = appContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     val paired: Boolean
@@ -82,12 +86,18 @@ class TvWatchStore(context: Context) {
         return id
     }
 
-    fun watchName(): String = (Build.MODEL ?: "Galaxy Watch").take(24)
+    fun watchName(): String = WatchIdentity.name(appContext)
+
+    fun updateName(name: String?) {
+        val normalized = DeviceNames.normalize(name) ?: return
+        if (normalized == tvName) return
+        prefs.edit().putString(KEY_TV_NAME, normalized).apply()
+    }
 
     fun save(tv: DiscoveredTv, sharedKeyHex: String) {
         prefs.edit()
             .putString(KEY_TV_ID, tv.id)
-            .putString(KEY_TV_NAME, tv.name)
+            .putString(KEY_TV_NAME, DeviceNames.display(tv.name, "TV"))
             .putString(KEY_HOST, tv.host)
             .putInt(KEY_TCP_PORT, tv.tcpPort)
             .putInt(KEY_UDP_PORT, tv.udpPort)
@@ -331,7 +341,8 @@ object WifiTvClient {
                 val tvIdLen = buf.getShort().toInt() and 0xFFFF
                 val tvId = String(ByteArray(tvIdLen).also { buf.get(it) }, Charsets.UTF_8)
                 val tvNameLen = buf.getShort().toInt() and 0xFFFF
-                val tvName = String(ByteArray(tvNameLen).also { buf.get(it) }, Charsets.UTF_8)
+                val tvNameRaw = String(ByteArray(tvNameLen).also { buf.get(it) }, Charsets.UTF_8)
+                val tvName = DeviceNames.display(tvNameRaw, tv.name)
                 val tvPubLen = buf.getShort().toInt() and 0xFFFF
                 val tvPub = ByteArray(tvPubLen).also { buf.get(it) }
 
@@ -455,8 +466,12 @@ object WifiTvClient {
         return udpOutQueue.trySend(Triple(TvOpcode.SCROLL, dx, dy)).isSuccess
     }
 
-    fun sendMouseAbsolute(u: Int, v: Int): Boolean =
-        queueReliable(TvOpcode.MOUSE_ABS, TvProtocol.encodeMouseAbsolute(u, v))
+    fun sendMouseAbsolute(u: Int, v: Int): Boolean {
+        if (activeSessionKey == null) return false
+        return udpOutQueue.trySend(
+            Triple(TvOpcode.MOUSE_ABS, u.coerceIn(0, 65535), v.coerceIn(0, 65535)),
+        ).isSuccess
+    }
 
     fun sendClick(right: Boolean): Boolean =
         queueReliable(TvOpcode.CLICK, TvProtocol.encodeClick(right))
@@ -508,7 +523,9 @@ object WifiTvClient {
     }
 
     private suspend fun runReconnectLoop(app: Context, st: TvWatchStore) {
+        var attempt = 0
         while (scope.isActive && st.paired) {
+            var reachedSession = false
             val host = synchronized(discoveredMap) {
                 discoveredMap[st.tvId]?.host
             } ?: st.host
@@ -538,6 +555,7 @@ object WifiTvClient {
                             if (ack != null && ack.opcode == TvOpcode.AUTH_OK &&
                                 TvProtocol.verifyTcpMac(ack, key)
                             ) {
+                                reachedSession = true
                                 runSessionLoop(app, socket, input, output, key, host, st.udpPort, st)
                             }
                         }
@@ -550,7 +568,9 @@ object WifiTvClient {
             _state.update {
                 it.copy(link = if (st.paired) LinkState.Disconnected else LinkState.NotPaired)
             }
-            delay(3_000)
+            if (reachedSession) attempt = 0
+            delay(PowerPolicy.reconnectDelayMs(attempt))
+            attempt++
         }
     }
 
@@ -591,13 +611,22 @@ object WifiTvClient {
         val udpJob = scope.launch {
             while (isActive && activeSessionKey != null) {
                 val (opcode, dx, dy) = udpOutQueue.receive()
-                val pkt = TvProtocol.encodeUdpMotion(
-                    opcode = opcode,
-                    sequence = udpSeq.incrementAndGet(),
-                    dx = dx,
-                    dy = dy,
-                    hmacKey = sessionKey,
-                )
+                val pkt = if (opcode == TvOpcode.MOUSE_ABS) {
+                    TvProtocol.encodeUdpAbsolute(
+                        sequence = udpSeq.incrementAndGet(),
+                        u = dx,
+                        v = dy,
+                        hmacKey = sessionKey,
+                    )
+                } else {
+                    TvProtocol.encodeUdpMotion(
+                        opcode = opcode,
+                        sequence = udpSeq.incrementAndGet(),
+                        dx = dx,
+                        dy = dy,
+                        hmacKey = sessionKey,
+                    )
+                }
                 runCatching {
                     udpSock.send(DatagramPacket(pkt, pkt.size, targetAddr, udpPort))
                 }
@@ -605,8 +634,11 @@ object WifiTvClient {
         }
         val hbJob = scope.launch {
             while (isActive && !socket.isClosed) {
-                tcpOutQueue.trySend(TvOpcode.HEARTBEAT to ByteArray(0))
-                delay(2_000)
+                tcpOutQueue.trySend(
+                    TvOpcode.HEARTBEAT to
+                        TvNames.encodeHeartbeat(WatchIdentity.name(app)),
+                )
+                delay(PowerPolicy.HEARTBEAT_INTERVAL_MS)
             }
         }
 
@@ -615,6 +647,14 @@ object WifiTvClient {
                 val frame = TvProtocol.readTcpFrame(input) ?: break
                 if (!TvProtocol.verifyTcpMac(frame, sessionKey)) break
                 when (frame.opcode) {
+                    TvOpcode.HEARTBEAT_ACK -> {
+                        val name = TvNames.decodeHeartbeat(frame.payload)
+                        if (name != null && name != st.tvName) {
+                            st.updateName(name)
+                            _state.update { it.copy(tvName = name) }
+                            scope.launch { WatchEcosystemPublisher.publish(app) }
+                        }
+                    }
                     TvOpcode.TEXT_STATUS -> {
                         _textStatus.value = frame.payload.firstOrNull()?.toInt()?.and(0xFF)
                     }

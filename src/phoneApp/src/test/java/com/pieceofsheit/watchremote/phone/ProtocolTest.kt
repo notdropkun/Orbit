@@ -34,8 +34,18 @@ class ProtocolTest {
             secureLock = true,
             recording = true,
             recordedSteps = 3,
+            dndOn = true,
+            name = "Pixel 9",
         )
         assertEquals(status, PhoneStatus.fromJson(status.toJson()))
+    }
+
+    @Test fun phoneStatusNameIsOptionalAndCapped() {
+        assertNull(PhoneStatus.fromJson("""{"connected":true}""")!!.name)
+        val longName = "a".repeat(120)
+        val parsed = PhoneStatus.fromJson("""{"connected":true,"name":"$longName"}""")!!
+        assertEquals(80, parsed.name!!.length)
+        assertNull(PhoneStatus.fromJson("""{"connected":true,"name":"   "}""")!!.name)
     }
 
     @Test fun remoteCommandRoundTripsWatchBattery() {
@@ -95,5 +105,13 @@ class ProtocolTest {
         assertEquals(1, InstalledApps.filter(list, "spot").size)
         assertEquals(1, InstalledApps.filter(list, "whatsapp").size)
         assertEquals(2, InstalledApps.filter(list, " ").size)
+
+        val apks = listOf(
+            InstalledApkEntry("com.example.calc", "Calculator", "1.2", "/data/app/calc.apk", 4_200_000L, false),
+            InstalledApkEntry("com.example.big", "Mega Game", "2.0", "/data/app/big.apk", 50_000_000L, true),
+        )
+        assertEquals(1, InstalledApps.filterApks(apks, "calc").size)
+        assertEquals(1, InstalledApps.filterApks(apks, "mega").size)
+        assertEquals(2, InstalledApps.filterApks(apks, "").size)
     }
 }

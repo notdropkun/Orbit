@@ -2,6 +2,7 @@ package com.pieceofsheit.watchremote.wear
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class QuickRouteTest {
@@ -102,6 +103,32 @@ class QuickRouteTest {
         assertNull(QuickRouteParser.parse("orbit://tv/nav/BAD_KEY"))
         assertNull(QuickRouteParser.parse("orbit://tv/app/not_a_package"))
         assertNull(QuickRouteParser.parse("orbit://tv/unknown"))
+    }
+
+    @Test
+    fun airMouseOpensPcAirMouse() {
+        assertSame(OrbitScreen.AirMousePc, OrbitRoutes.screenFor(QuickRoute.AirMouse))
+    }
+
+    @Test
+    fun tvAirMouseOpensTvAirMouse() {
+        assertSame(OrbitScreen.AirMouseTv, OrbitRoutes.screenFor(QuickRoute.TvAirMouse))
+    }
+
+    @Test
+    fun hubRouteOpensHub() {
+        assertSame(OrbitScreen.Hub, OrbitRoutes.screenFor(QuickRoute.Hub))
+        assertSame(OrbitScreen.Windows, OrbitRoutes.screenFor(QuickRoute.Windows))
+        assertSame(OrbitScreen.Android, OrbitRoutes.screenFor(QuickRoute.Android))
+        assertSame(OrbitScreen.Tv, OrbitRoutes.screenFor(QuickRoute.Tv))
+    }
+
+    @Test
+    fun commandRoutesHaveNoDirectScreen() {
+        assertNull(OrbitRoutes.screenFor(QuickRoute.PcCommand("MEDIA_NEXT")))
+        assertNull(OrbitRoutes.screenFor(QuickRoute.AndroidCommand("MEDIA_NEXT")))
+        assertNull(OrbitRoutes.screenFor(QuickRoute.TvNav("MUTE")))
+        assertNull(OrbitRoutes.screenFor(QuickRoute.TvApp("com.google.android.youtube.tv")))
     }
 
     @Test

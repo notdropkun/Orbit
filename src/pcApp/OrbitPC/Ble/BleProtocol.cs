@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
+using OrbitPC.Config;
 
 namespace OrbitPC.Ble;
 
@@ -10,6 +12,7 @@ public enum PcOpcode : byte
     Click = 0x11,
     MouseAbsolute = 0x12,
     MouseButton = 0x13,
+    MouseWheel = 0x14,
     Command = 0x20,
     PairCode = 0x30,
     PairRequest = 0x31,
@@ -22,6 +25,7 @@ public enum PcOpcode : byte
     HeartbeatAck = 0x41,
     TextStatus = 0x42,
     PcAppsChunk = 0x44,
+    NowPlaying = 0x45,
     TextChunk = 0x53,
 }
 
@@ -42,6 +46,8 @@ public static class TextStatus
 }
 
 public sealed record BlePacket(PcOpcode Opcode, byte[] Payload);
+
+public sealed record WatchHeartbeat(int Sensitivity, int BatteryPercent, bool Charging, string? WatchName);
 
 public sealed record TextChunk(
     int Session,
@@ -95,6 +101,13 @@ public static class BleProtocol
         return (packet.Payload[0] == 2, packet.Payload[1] == 1);
     }
 
+    public static int ParseMouseWheel(BlePacket packet)
+    {
+        if (packet.Payload.Length < 2)
+            throw new InvalidDataException("Mouse wheel packet is too short.");
+        return BinaryPrimitives.ReadInt16BigEndian(packet.Payload.AsSpan(0, 2));
+    }
+
     public static TextChunk ParseTextChunk(BlePacket packet)
     {
         if (packet.Payload.Length < 7)
@@ -124,16 +137,26 @@ public static class BleProtocol
     public static string ParseName(BlePacket packet)
     {
         if (packet.Payload.Length <= 16) return string.Empty;
-        var length = Math.Min(16, packet.Payload.Length - 16);
-        return Encoding.UTF8.GetString(packet.Payload, 16, length);
+        return DeviceNameRules.ParseOptionalUtf8(packet.Payload, 16, 16) ?? string.Empty;
+    }
+
+    public static WatchHeartbeat ParseWatchHeartbeat(BlePacket packet)
+    {
+        if (packet.Payload.Length < 3) throw new InvalidDataException("Heartbeat packet is too short.");
+        return new WatchHeartbeat(
+            packet.Payload[0],
+            packet.Payload[1],
+            (packet.Payload[2] & 1) == 1,
+            DeviceNameRules.ParseOptionalUtf8(packet.Payload, 3, DeviceNameRules.MaxBleNameBytes));
     }
 
     public static byte[] PairRequest(string tokenHex, string name)
     {
         var token = Convert.FromHexString(tokenHex);
         if (token.Length != 16) throw new ArgumentException("Token must be 16 bytes.", nameof(tokenHex));
-        var nameBytes = Encoding.UTF8.GetBytes(name);
-        var length = Math.Min(nameBytes.Length, 16);
+        var safeName = DeviceNameRules.BleSafe(name, Environment.MachineName);
+        var nameBytes = Encoding.UTF8.GetBytes(safeName);
+        var length = Math.Min(nameBytes.Length, DeviceNameRules.MaxBleNameBytes);
         var data = new byte[2 + 16 + length];
         data[0] = Version;
         data[1] = (byte)PcOpcode.PairRequest;
@@ -146,10 +169,79 @@ public static class BleProtocol
 
     public static byte[] Unpair() => new[] { Version, (byte)PcOpcode.Unpair };
 
-    public static byte[] HeartbeatAck() => new[] { Version, (byte)PcOpcode.HeartbeatAck };
+    public static byte[] HeartbeatAck(string? pcName = null)
+    {
+        var safeName = DeviceNameRules.BleSafe(pcName, "");
+        if (safeName.Length == 0) return new[] { Version, (byte)PcOpcode.HeartbeatAck };
+        var name = Encoding.UTF8.GetBytes(safeName);
+        var packet = new byte[2 + name.Length];
+        packet[0] = Version;
+        packet[1] = (byte)PcOpcode.HeartbeatAck;
+        name.CopyTo(packet, 2);
+        return packet;
+    }
+
+    public static bool MatchesOrbitService(IEnumerable<Guid> serviceUuids)
+    {
+        var service = new Guid(PcUuid.Service);
+        return serviceUuids.Any(id => id == service);
+    }
 
     public static byte[] TextStatusPacket(int code) =>
         new[] { Version, (byte)PcOpcode.TextStatus, (byte)Math.Clamp(code, 0, 255) };
+
+    /// <summary>
+    /// Compact now-playing JSON for the watch. The whole BLE packet must fit
+    /// in mtu - 3 bytes, so the title and artist are shortened until the UTF-8
+    /// payload fits. Returns {} when nothing is playing or no title fits.
+    /// </summary>
+    public static byte[] NowPlayingPacket(string? title, string? artist, bool playing, int mtu)
+    {
+        var budget = Math.Max(2, mtu - 5);
+        var cleanTitle = title?.Trim() ?? "";
+        var cleanArtist = string.IsNullOrWhiteSpace(artist) ? null : artist.Trim();
+        if (cleanTitle.Length == 0) return NowPlayingBytes("{}", budget);
+
+        var titleLen = Math.Min(cleanTitle.Length, 160);
+        var artistLen = cleanArtist is null ? 0 : Math.Min(cleanArtist.Length, 160);
+        while (true)
+        {
+            var candidate = BuildNowPlayingJson(
+                cleanTitle[..titleLen],
+                artistLen > 0 ? cleanArtist![..artistLen] : null,
+                playing);
+            var bytes = Encoding.UTF8.GetBytes(candidate);
+            if (bytes.Length <= budget) return NowPlayingBytes(candidate, budget);
+            if (artistLen > 0)
+            {
+                artistLen = Math.Max(0, artistLen - 8);
+                if (artistLen == 0) cleanArtist = null;
+                continue;
+            }
+            if (titleLen <= 0) return NowPlayingBytes("{}", budget);
+            titleLen = Math.Max(0, titleLen - 4);
+        }
+    }
+
+    private static string BuildNowPlayingJson(string title, string? artist, bool playing)
+    {
+        var json = "{\"title\":" + System.Text.Json.JsonSerializer.Serialize(title);
+        if (!string.IsNullOrWhiteSpace(artist))
+            json += ",\"artist\":" + System.Text.Json.JsonSerializer.Serialize(artist);
+        json += ",\"playing\":" + (playing ? "true" : "false") + ",\"source\":\"pc\"}";
+        return json;
+    }
+
+    private static byte[] NowPlayingBytes(string json, int budget)
+    {
+        var utf8 = Encoding.UTF8.GetBytes(json);
+        if (utf8.Length > budget) utf8 = Encoding.UTF8.GetBytes("{}");
+        var packet = new byte[2 + utf8.Length];
+        packet[0] = Version;
+        packet[1] = (byte)PcOpcode.NowPlaying;
+        utf8.CopyTo(packet, 2);
+        return packet;
+    }
 
     public static IReadOnlyList<byte[]> PcAppsChunks(int session, string json, int mtu)
     {

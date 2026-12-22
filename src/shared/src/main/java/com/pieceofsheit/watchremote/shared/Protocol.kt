@@ -6,11 +6,17 @@ import org.json.JSONObject
 /** Data Layer paths. Both apps must use the same values. */
 object Paths {
     const val COMMAND = "/remote/command"
+    const val COMMAND_ACK = "/remote/command/ack"
     const val STATUS = "/remote/status"
     const val ROUTINES = "/remote/routines"
     const val APPS = "/remote/apps"
     const val BATTERY_REQUEST = "/remote/battery/request"
     const val BATTERY = "/remote/battery"
+    const val ECOSYSTEM = "/remote/ecosystem"
+    const val WATCH_ACTION = "/remote/watch/action"
+    const val WATCH_ACTION_ACK = "/remote/watch/action/ack"
+    const val RELAY_PC = "/remote/relay/pc"
+    const val RELAY_PHONE = "/remote/relay/phone"
 }
 
 /** Wear OS capabilities declared in each app's res/values/wear.xml. */
@@ -87,6 +93,8 @@ data class RemoteCommand(
     val payload: String? = null,
     val watchBatteryPercent: Int? = null,
     val watchCharging: Boolean? = null,
+    /** Per-transmission id used for acknowledgement and duplicate suppression. */
+    val commandId: String? = null,
 ) {
     fun toJson(): String = JSONObject().apply {
         put("cmd", cmd)
@@ -95,6 +103,7 @@ data class RemoteCommand(
         payload?.let { put("payload", it) }
         watchBatteryPercent?.let { put("battery", it) }
         watchCharging?.let { put("charging", it) }
+        commandId?.let { put("cid", it) }
     }.toString()
 
     companion object {
@@ -119,6 +128,7 @@ data class RemoteCommand(
                     } else {
                         null
                     },
+                    commandId = obj.optString("cid").takeIf { it.isNotBlank() },
                 )
             }
         }.getOrNull()
@@ -140,6 +150,12 @@ data class PhoneStatus(
     val recording: Boolean = false,
     val recordedSteps: Int = 0,
     val message: String? = null,
+    val dndOn: Boolean = false,
+    val mediaTitle: String? = null,
+    val mediaArtist: String? = null,
+    val mediaSource: String? = null,
+    val freeBytes: Long? = null,
+    val name: String? = null,
 ) {
     fun toJson(): String = JSONObject().apply {
         put("connected", connected)
@@ -156,6 +172,12 @@ data class PhoneStatus(
         put("recording", recording)
         put("recordedSteps", recordedSteps)
         message?.let { put("message", it) }
+        put("dndOn", dndOn)
+        mediaTitle?.takeIf { it.isNotBlank() }?.let { put("mediaTitle", it.take(160)) }
+        mediaArtist?.takeIf { it.isNotBlank() }?.let { put("mediaArtist", it.take(160)) }
+        mediaSource?.takeIf { it.isNotBlank() }?.let { put("mediaSource", it.take(80)) }
+        freeBytes?.let { put("freeBytes", it.coerceAtLeast(0L)) }
+        name?.takeIf { it.isNotBlank() }?.let { put("name", it.trim().take(80)) }
     }.toString()
 
     companion object {
@@ -176,6 +198,16 @@ data class PhoneStatus(
                 recording = obj.optBoolean("recording", false),
                 recordedSteps = obj.optInt("recordedSteps", 0),
                 message = obj.optString("message").takeIf { it.isNotBlank() },
+                dndOn = obj.optBoolean("dndOn", false),
+                mediaTitle = obj.optString("mediaTitle").takeIf { it.isNotBlank() },
+                mediaArtist = obj.optString("mediaArtist").takeIf { it.isNotBlank() },
+                mediaSource = obj.optString("mediaSource").takeIf { it.isNotBlank() },
+                freeBytes = if (obj.has("freeBytes") && !obj.isNull("freeBytes")) {
+                    obj.optLong("freeBytes").coerceAtLeast(0L)
+                } else {
+                    null
+                },
+                name = obj.optString("name").trim().takeIf { it.isNotEmpty() }?.take(80),
             )
         }.getOrNull()
     }

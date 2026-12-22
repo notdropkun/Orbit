@@ -38,6 +38,34 @@ class PcProtocolTest {
         assertEquals(2, PcPacket.parseHeartbeat(packet).sensitivity)
         assertEquals(64, PcPacket.parseHeartbeat(packet).batteryPercent)
         assertTrue(PcPacket.parseHeartbeat(packet).charging)
+        assertNull(PcPacket.parseHeartbeatName(packet))
+    }
+
+    @Test fun heartbeatCarriesBleSafeWatchName() {
+        val packet = PcPacket.heartbeat(1, 50, false, "Galaxy Watch 6 Classic")
+        assertEquals("Galaxy Watch 6 C", PcPacket.parseHeartbeatName(packet))
+        assertTrue(packet.size <= 2 + 3 + 16)
+
+        val emoji = PcPacket.heartbeat(1, 50, false, "\uD83D\uDE80".repeat(6))
+        assertEquals("\uD83D\uDE80".repeat(4), PcPacket.parseHeartbeatName(emoji))
+        assertNull(PcPacket.parseHeartbeatName(byteArrayOf(1, 0x40, 1, 50, 0)))
+    }
+
+    @Test fun heartbeatAckCarriesOptionalPcName() {
+        assertNull((PcPacket.parse(byteArrayOf(1, 0x41)) as PcIncoming.HeartbeatAck).pcName)
+        val named = byteArrayOf(1, 0x41) + " Desk PC ".toByteArray()
+        assertEquals("Desk PC", (PcPacket.parse(named) as PcIncoming.HeartbeatAck).pcName)
+        assertEquals("Desk PC", PcPacket.parseHeartbeatAckName(named))
+        val malformed = byteArrayOf(1, 0x41, 0xFF.toByte(), 0xFE.toByte())
+        assertNull(PcPacket.parseHeartbeatAckName(malformed))
+    }
+
+    @Test fun pairRequestHandlesTruncatedUtf8NameWithoutCrashing() {
+        val token = "00112233445566778899aabbccddeeff".hexToBytesOrNull()!!
+        val truncated = byteArrayOf(1, PcOpcode.PAIR_REQUEST.toByte()) + token +
+            "一二三四五".toByteArray(Charsets.UTF_8).copyOf(16)
+        val incoming = PcPacket.parse(truncated) as PcIncoming.PairRequest
+        assertEquals("00112233445566778899aabbccddeeff", incoming.tokenHex)
     }
 
     @Test fun rejectsShortAndWrongVersion() {

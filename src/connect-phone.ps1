@@ -1,5 +1,5 @@
 # Pairs and connects to an Android phone over wireless ADB, then installs the phone APK.
-# Run from the WatchRemote folder:
+# Run from the src folder:
 #   powershell -ExecutionPolicy Bypass -File .\connect-phone.ps1
 
 $ErrorActionPreference = 'Stop'

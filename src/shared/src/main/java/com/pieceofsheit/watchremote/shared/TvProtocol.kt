@@ -138,7 +138,13 @@ data class TvUdpInput(
     val sequence: Int,
     val dx: Int,
     val dy: Int,
-)
+) {
+    /** Unsigned 16-bit absolute X used by [TvOpcode.MOUSE_ABS]. */
+    val u: Int get() = dx and 0xFFFF
+
+    /** Unsigned 16-bit absolute Y used by [TvOpcode.MOUSE_ABS]. */
+    val v: Int get() = dy and 0xFFFF
+}
 
 object TvCrypto {
     private val random = SecureRandom()
@@ -259,6 +265,27 @@ object TvProtocol {
         buf.putInt(sequence)
         buf.putShort(dx.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
         buf.putShort(dy.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
+        val raw = buf.array()
+        val mac = TvCrypto.hmac8(hmacKey, raw, 9)
+        System.arraycopy(mac, 0, raw, 9, 8)
+        return raw
+    }
+
+    /**
+     * Encodes a 17-byte authenticated UDP absolute pointer packet:
+     * [opcode=MOUSE_ABS][seq][u(2 unsigned)][v(2 unsigned)][hmac8(8)].
+     */
+    fun encodeUdpAbsolute(
+        sequence: Int,
+        u: Int,
+        v: Int,
+        hmacKey: ByteArray,
+    ): ByteArray {
+        val buf = ByteBuffer.allocate(17).order(ByteOrder.BIG_ENDIAN)
+        buf.put(TvOpcode.MOUSE_ABS.toByte())
+        buf.putInt(sequence)
+        buf.putShort(u.coerceIn(0, 65535).toShort())
+        buf.putShort(v.coerceIn(0, 65535).toShort())
         val raw = buf.array()
         val mac = TvCrypto.hmac8(hmacKey, raw, 9)
         System.arraycopy(mac, 0, raw, 9, 8)
@@ -543,4 +570,13 @@ class TvAppsAssembler {
                 maxBytes = TvNetworkConfig.MAX_APPS_BYTES,
             )
     }
+}
+
+/** Optional UTF-8 names carried in TV heartbeat payloads; empty payload is legacy. */
+object TvNames {
+    fun encodeHeartbeat(name: String?): ByteArray =
+        DeviceNames.normalize(name)?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
+
+    fun decodeHeartbeat(payload: ByteArray): String? =
+        DeviceNames.parseOptionalUtf8(payload, 0, 256)
 }

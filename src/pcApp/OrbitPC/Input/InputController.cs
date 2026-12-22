@@ -15,6 +15,7 @@ public sealed class InputController
     private const uint RightUp = 0x0010;
     private const uint MouseAbsolute = 0x8000;
     private const uint MouseVirtualDesk = 0x4000;
+    private const uint MouseWheel = 0x0800;
     private const uint KeyUp = 0x0002;
     private const uint KeyUnicode = 0x0004;
 
@@ -127,6 +128,26 @@ public sealed class InputController
         {
             Type = InputMouse,
             Data = new InputUnion { Mouse = new MouseInput { Flags = flags } },
+        });
+    }
+
+    /// <summary>
+    /// Sends a Windows wheel delta. A detent is 120; positive scrolls up.
+    /// </summary>
+    public void Wheel(int delta)
+    {
+        if (delta == 0) return;
+        Send(new Input
+        {
+            Type = InputMouse,
+            Data = new InputUnion
+            {
+                Mouse = new MouseInput
+                {
+                    MouseData = unchecked((uint)delta),
+                    Flags = MouseWheel,
+                },
+            },
         });
     }
 

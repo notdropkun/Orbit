@@ -1,3 +1,4 @@
+using OrbitPC.Config;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
@@ -135,7 +136,8 @@ public sealed class PairingService
             }
 
             var (_, tokenHex) = await code.Task;
-            if (!await link.WriteAsync(BleProtocol.PairRequest(tokenHex, pcName)))
+            var safePcName = DeviceNameRules.BleSafe(pcName, Environment.MachineName);
+            if (!await link.WriteAsync(BleProtocol.PairRequest(tokenHex, safePcName)))
             {
                 return new PairingResult(
                     false,

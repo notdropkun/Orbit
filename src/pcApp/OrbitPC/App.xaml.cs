@@ -1,5 +1,6 @@
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using OrbitPC.Config;
 using OrbitPC.Tray;
@@ -41,7 +42,16 @@ public partial class App : System.Windows.Application
         MainWindow = window;
         _tray = new TrayIcon(window);
         var trayOnly = e.Args.Contains("--tray", StringComparer.OrdinalIgnoreCase);
-        if (!trayOnly) window.Show();
+        if (trayOnly)
+        {
+            // Loaded never fires for a window that is never shown, so the link has to be
+            // started explicitly. This is the autostart path.
+            _ = window.BeginStartupAsync();
+        }
+        else
+        {
+            window.Show();
+        }
 
         Log.Write($"Orbit started. Paired={config.Paired}, FirstRun={isFirstRun}, Tray={trayOnly}.");
     }
