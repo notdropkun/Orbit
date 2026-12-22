@@ -2,13 +2,13 @@
 
 This package includes everything needed for an AI coding assistant (**Claude**, **Codex**, **Gemini**, **Cursor**, **Antigravity**, **OpenCode**) to understand, modify, test, and rebuild Orbit safely.
 
-`AGENTS.md` is placed at the root of `open-source/` so most AI tools auto-load project rules and constraints automatically.
+`AGENTS.md` is placed at the repository root so most AI tools auto-load project rules and constraints automatically.
 
 ---
 
 ## Starter Prompt Template for Any AI
 
-Paste this when starting a fresh AI session inside `open-source/`:
+Paste this when starting a fresh AI session at the repository root:
 
 > Read `AGENTS.md`, `AI_GUIDE.md`, and `docs/ARCHITECTURE.md`.
 > I want to make the following change in `src/`: **[describe your feature or tweak]**.

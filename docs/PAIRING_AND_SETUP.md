@@ -1,12 +1,12 @@
 # Pairing & Setup Guide (PC, Watch, Phone, and TV)
 
-Follow these steps after installing the binaries from `binaries/` or `installer\OrbitSetup.exe`.
+Follow these steps after installing the apps from `binaries/` and building `OrbitSetup.exe` / `Orbit.exe` with `src/pcApp/build-pc.ps1` (or taking them from a GitHub Release).
 
 ---
 
 ## 1. Windows PC Setup & Watch Pairing (Bluetooth LE)
 
-1. Run **`installer\OrbitSetup.exe`** on Windows 10/11 (or launch `binaries\windows\Orbit.exe`).
+1. Run **`OrbitSetup.exe`** on Windows 10/11 (or launch `Orbit.exe`).
 2. Make sure Windows **Bluetooth** is turned ON.
 3. On your **Galaxy Watch / Wear OS watch**, open **Orbit**, grant Bluetooth permissions when prompted, and tap **Windows**.
 4. Tap **Pair PC** on the watch — a **6-digit pairing code** appears.

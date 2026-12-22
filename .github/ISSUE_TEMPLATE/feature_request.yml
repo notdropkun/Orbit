@@ -1,0 +1,38 @@
+name: Feature request
+description: Suggest a new feature or improvement
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the need, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How should it work on the watch, PC, phone or TV?
+  - type: dropdown
+    id: device
+    attributes:
+      label: Main device
+      options:
+        - Watch
+        - Windows PC
+        - Android phone
+        - Android TV / Google TV
+        - Multiple devices
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Project rules
+      options:
+        - label: This keeps control one-way from the watch (no new PC/phone control of the watch)
+          required: true
+        - label: This does not need INTERNET permission on the phone app
+          required: true

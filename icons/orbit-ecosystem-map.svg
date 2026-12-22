@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#05070D"/>
+      <stop offset="0.55" stop-color="#080E1C"/>
+      <stop offset="1" stop-color="#120C26"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0D1628"/>
+      <stop offset="1" stop-color="#0A101E"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#64D2FF"/>
+      <stop offset="1" stop-color="#9BE4FF"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3DDC97"/>
+      <stop offset="1" stop-color="#8CF0C4"/>
+    </linearGradient>
+    <linearGradient id="purple" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#B388FF"/>
+      <stop offset="1" stop-color="#E0CCFF"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#64D2FF" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#64D2FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#64D2FF"/>
+      <stop offset="1" stop-color="#B388FF"/>
+    </linearGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <circle cx="290" cy="470" r="340" fill="url(#glow)"/>
+
+  <g font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif">
+    <!-- header -->
+    <g transform="translate(72 70)">
+      <circle r="22" fill="none" stroke="url(#ring)" stroke-width="6"/>
+      <circle cx="16" cy="-16" r="5" fill="#64D2FF"/>
+    </g>
+    <text x="116" y="78" font-size="40" font-weight="800" fill="#F4F8FF">Orbit architecture</text>
+    <text x="116" y="112" font-size="21" fill="#8FA2BF">Watch at the center. Direct, local links. One-way control by default.</text>
+    <g transform="translate(1328 66)">
+      <rect width="200" height="40" rx="20" fill="#0E1B2F" stroke="#26395C"/>
+      <circle cx="22" cy="20" r="5" fill="#3DDC97"/>
+      <text x="38" y="27" font-size="16" font-weight="700" fill="#9FB4D4">NO CLOUD ACCOUNTS</text>
+    </g>
+    <line x1="72" y1="146" x2="1528" y2="146" stroke="#1B2A45"/>
+
+    <!-- controller card -->
+    <rect x="72" y="186" width="390" height="586" rx="28" fill="url(#card)" stroke="#223350" stroke-width="1.5"/>
+    <text x="102" y="234" font-size="16" font-weight="700" letter-spacing="3" fill="#64D2FF">CONTROLLER</text>
+    <text x="102" y="266" font-size="28" font-weight="700" fill="#F0F6FF">Wear OS watch</text>
+    <text x="102" y="296" font-size="17" fill="#8FA2BF">Galaxy Watch / Wear OS 3+</text>
+
+    <!-- watch illustration -->
+    <g transform="translate(267 452)">
+      <circle r="150" fill="none" stroke="#162440" stroke-width="1.5"/>
+      <circle r="128" fill="#060A13" stroke="#2B3D5E" stroke-width="3"/>
+      <circle r="112" fill="none" stroke="url(#ring)" stroke-width="2" opacity="0.4"/>
+      <!-- four wedges: PC top, Android right, TV bottom, Settings left -->
+      <path d="M 0 -98 A 98 98 0 0 1 76 -62 L 46 -38 A 58 58 0 0 0 0 -58 Z" fill="#64D2FF" opacity="0.90"/>
+      <path d="M 98 0 A 98 98 0 0 1 62 76 L 38 46 A 58 58 0 0 0 58 0 Z" fill="#3DDC97" opacity="0.90"/>
+      <path d="M 0 98 A 98 98 0 0 1 -76 62 L -46 38 A 58 58 0 0 0 0 58 Z" fill="#B388FF" opacity="0.90"/>
+      <path d="M -98 0 A 98 98 0 0 1 -62 -76 L -38 -46 A 58 58 0 0 0 -58 0 Z" fill="#9FB4D4" opacity="0.45"/>
+      <!-- labels -->
+      <text x="0" y="-76" text-anchor="middle" font-size="14" font-weight="700" fill="#04131F">PC</text>
+      <text x="84" y="52" text-anchor="middle" font-size="13" font-weight="700" fill="#04131F">Phone</text>
+      <text x="0" y="84" text-anchor="middle" font-size="13" font-weight="700" fill="#120A2A">TV</text>
+      <text x="-78" y="52" text-anchor="middle" font-size="11" font-weight="700" fill="#0A1424">Settings</text>
+      <circle r="26" fill="#0B1322" stroke="#64D2FF" stroke-width="2"/>
+      <circle r="9" fill="#64D2FF"/>
+      <circle r="150" fill="none" stroke="#64D2FF" stroke-opacity="0.25" stroke-width="2" stroke-dasharray="4 8"/>
+      <!-- crown -->
+      <rect x="126" y="-16" width="14" height="32" rx="5" fill="#33466B"/>
+    </g>
+
+    <text x="102" y="648" font-size="17" fill="#B8C7DE">Adaptive hub · Air Mouse · keyboard</text>
+    <text x="102" y="678" font-size="17" fill="#B8C7DE">Orbit Shortcuts tile · watch actions</text>
+    <text x="102" y="708" font-size="17" fill="#B8C7DE">CLEAN_RAM · themes · sound cues</text>
+    <text x="102" y="744" font-size="15" fill="#6F84A6">Approved actions only, revocable on the watch.</text>
+
+    <!-- connectors -->
+    <path d="M 462 336 C 520 336 520 300 580 300" fill="none" stroke="#64D2FF" stroke-width="2.5" stroke-opacity="0.85"/>
+    <path d="M 462 480 C 520 480 520 480 580 480" fill="none" stroke="#3DDC97" stroke-width="2.5" stroke-opacity="0.85"/>
+    <path d="M 462 624 C 520 624 520 660 580 660" fill="none" stroke="#B388FF" stroke-width="2.5" stroke-opacity="0.85"/>
+    <circle cx="580" cy="300" r="4" fill="#64D2FF"/>
+    <circle cx="580" cy="480" r="4" fill="#3DDC97"/>
+    <circle cx="580" cy="660" r="4" fill="#B388FF"/>
+
+    <!-- Windows PC card -->
+    <rect x="584" y="196" width="944" height="188" rx="24" fill="url(#card)" stroke="#223350" stroke-width="1.5"/>
+    <rect x="584" y="196" width="6" height="188" rx="3" fill="#64D2FF"/>
+    <text x="622" y="238" font-size="15" font-weight="700" letter-spacing="2.5" fill="#64D2FF">WINDOWS 10 / 11 PC</text>
+    <text x="622" y="274" font-size="30" font-weight="700" fill="#F0F6FF">Orbit for Windows</text>
+    <g transform="translate(1196 214)">
+      <rect width="300" height="36" rx="18" fill="#0B2236" stroke="#1E4A6E"/>
+      <text x="150" y="24" text-anchor="middle" font-size="15" font-weight="700" fill="#8FE3FF">DIRECT BLUETOOTH LE · GATT</text>
+    </g>
+    <text x="622" y="316" font-size="18" fill="#B8C7DE">Air Mouse · Unicode typing · media keys · window controls</text>
+    <text x="622" y="346" font-size="18" fill="#B8C7DE">PC app launcher · voice transcription · LAN files &amp; music</text>
+
+    <!-- Phone card -->
+    <rect x="584" y="400" width="944" height="170" rx="24" fill="url(#card)" stroke="#223350" stroke-width="1.5"/>
+    <rect x="584" y="400" width="6" height="170" rx="3" fill="#3DDC97"/>
+    <text x="622" y="442" font-size="15" font-weight="700" letter-spacing="2.5" fill="#3DDC97">ANDROID PHONE</text>
+    <text x="622" y="478" font-size="30" font-weight="700" fill="#F0F6FF">Orbit for Android</text>
+    <g transform="translate(1196 418)">
+      <rect width="300" height="36" rx="18" fill="#0A2A22" stroke="#1B5A46"/>
+      <text x="150" y="24" text-anchor="middle" font-size="15" font-weight="700" fill="#8CF0C4">WEAR DATA LAYER · 0 INTERNET</text>
+    </g>
+    <text x="622" y="520" font-size="18" fill="#B8C7DE">Media · volume · ringer/DND · flashlight · find phone · lock</text>
+    <text x="622" y="550" font-size="18" fill="#B8C7DE">App launcher · UI routines · file beam · watch actions</text>
+
+    <!-- TV card -->
+    <rect x="584" y="586" width="944" height="170" rx="24" fill="url(#card)" stroke="#223350" stroke-width="1.5"/>
+    <rect x="584" y="586" width="6" height="170" rx="3" fill="#B388FF"/>
+    <text x="622" y="628" font-size="15" font-weight="700" letter-spacing="2.5" fill="#B388FF">ANDROID TV / GOOGLE TV</text>
+    <text x="622" y="664" font-size="30" font-weight="700" fill="#F0F6FF">Orbit for Android TV</text>
+    <g transform="translate(1196 604)">
+      <rect width="300" height="36" rx="18" fill="#1C1438" stroke="#423277"/>
+      <text x="150" y="24" text-anchor="middle" font-size="15" font-weight="700" fill="#E0CCFF">PRIVATE WI-FI · ECDH + HMAC</text>
+    </g>
+    <text x="622" y="706" font-size="18" fill="#B8C7DE">Absolute Air Mouse cursor · D-pad remote · keyboard</text>
+    <text x="622" y="736" font-size="18" fill="#B8C7DE">Bezel scroll · app shortcuts · accessibility service</text>
+
+    <!-- footer chips -->
+    <line x1="72" y1="808" x2="1528" y2="808" stroke="#1B2A45"/>
+    <g transform="translate(72 834)" font-size="16" font-weight="600" fill="#9FB4D4">
+      <rect width="160" height="36" rx="18" fill="#0C1526" stroke="#223350"/><text x="80" y="24" text-anchor="middle">MIT License</text>
+      <rect x="176" width="184" height="36" rx="18" fill="#0C1526" stroke="#223350"/><text x="268" y="24" text-anchor="middle">268 unit tests</text>
+      <rect x="376" width="214" height="36" rx="18" fill="#0C1526" stroke="#223350"/><text x="483" y="24" text-anchor="middle">Watch-side approval</text>
+      <rect x="606" width="236" height="36" rx="18" fill="#0C1526" stroke="#223350"/><text x="724" y="24" text-anchor="middle">Private RFC 1918 LAN</text>
+      <rect x="858" width="228" height="36" rx="18" fill="#0C1526" stroke="#223350"/><text x="972" y="24" text-anchor="middle">Screen-off auto-pause</text>
+      <text x="1456" y="24" text-anchor="end" fill="#6F84A6">github.com/notdropkun/Orbit</text>
+    </g>
+  </g>
+</svg>
