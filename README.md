@@ -8,6 +8,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/notdropkun/Orbit/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/Download-v1.0.0-3DDC97?style=for-the-badge&labelColor=0A1224" alt="Download v1.0.0"></a>
   <img src="https://img.shields.io/badge/Wear%20OS-3%2B-64D2FF?style=for-the-badge&labelColor=0A1224" alt="Wear OS 3+">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3DDC97?style=for-the-badge&labelColor=0A1224" alt="Windows 10 / 11">
   <img src="https://img.shields.io/badge/Android-TV-B388FF?style=for-the-badge&labelColor=0A1224" alt="Android TV">
@@ -88,6 +89,10 @@ Shared protocol codecs, theme tokens and synthesized sound cues live in `src/sha
 
 ## 🚀 Quick start
 
+### Download Orbit for Windows
+
+Download `OrbitSetup.exe` (installer) and `Orbit.exe` (standalone) from the [v1.0.0 release](https://github.com/notdropkun/Orbit/releases/tag/v1.0.0).
+
 ### What is in the repo
 
 | File | In repo? | Notes |
@@ -96,8 +101,8 @@ Shared protocol codecs, theme tokens and synthesized sound cues live in `src/sha
 | `binaries/phone/Orbit-Phone.apk` | ✅ | Release APK for the phone |
 | `binaries/tv/Orbit-TV.apk` | ✅ | Release APK for Android TV |
 | `installer/Install-All.ps1` | ✅ | Interactive PC + ADB install helper |
-| `installer/OrbitSetup.exe` | ❌ | Over 100 MB, so GitHub does not accept it in the repo. Build it with `src/pcApp/build-pc.ps1`, or attach it to a GitHub Release. |
-| `binaries/windows/Orbit.exe` | ❌ | Same 100 MB limit. Build it from source, or use a release asset. |
+| `installer/OrbitSetup.exe` | Release asset | Over 100 MB, so it is on the [v1.0.0 release](https://github.com/notdropkun/Orbit/releases/tag/v1.0.0). You can also build it with `src/pcApp/build-pc.ps1`. |
+| `binaries/windows/Orbit.exe` | Release asset | Same 100 MB limit. Get it from the [v1.0.0 release](https://github.com/notdropkun/Orbit/releases/tag/v1.0.0), or build it from source. |
 
 > **Tip:** Use the **release** watch APK. Debug Compose builds drop frames on real watch hardware.
 
