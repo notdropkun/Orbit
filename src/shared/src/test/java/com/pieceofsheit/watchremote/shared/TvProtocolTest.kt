@@ -10,7 +10,7 @@ import org.junit.Test
 
 class TvProtocolTest {
     @Test fun lanSecurityAcceptsPrivateIpsAndRejectsPublicIps() {
-        assertTrue(LanSecurity.isPrivateLanAddress(InetAddress.getByName("192.168.1.42")))
+        assertTrue(LanSecurity.isPrivateLanAddress(InetAddress.getByName("192.168.1.101")))
         assertTrue(LanSecurity.isPrivateLanAddress(InetAddress.getByName("10.0.0.15")))
         assertTrue(LanSecurity.isPrivateLanAddress(InetAddress.getByName("172.16.25.8")))
         assertTrue(LanSecurity.isPrivateLanAddress(InetAddress.getByName("127.0.0.1")))
