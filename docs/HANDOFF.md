@@ -141,7 +141,7 @@ No source changed in this step, so the 195-test / 0-warning result from 2026-12-
 Right-click absence, screen-off/reconnect, touchpad feel, keyboard insertion, bezel direction, LAN pairing on a real router, tile online/offline, actual battery delta, and **how the new cues sound**.
 
 ### Device state as of 2026-12-13 11:31
-- Wear build installed on the watch over wireless adb (Galaxy Watch, `10.0.0.2`), app launched, no crash. Data preserved (`install -r`, version 1.0, same debug key).
+- Wear build installed on the watch over wireless adb (Galaxy Watch), app launched, no crash. Data preserved (`install -r`, version 1.0, same debug key).
 - The PC's `config.json` lost its watch token during this session (`WatchName` and `TokenHex` are null, `Paired=False`), so **BLE needs re-pairing**. The watch was mid-Wi-Fi-pairing with SAS `812228` when the PC window was opened. Nothing in this session wrote the token; the clearing happened between 11:29:40 and 11:30:41.
 
 ### Next steps
