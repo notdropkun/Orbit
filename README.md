@@ -88,7 +88,7 @@ open-source/
 │   └── tv/Orbit-TV.apk
 ├── icons/                     # PNGs, SVG vectors (icons/svg/), Windows .ico, & ecosystem diagram
 ├── mockups/                   # Apple-style product hero & device showcase PNGs for README/GitHub
-├── docs/                      # Guides, architecture, changelog, maintainer logs (PROGRESS, TEST_REPORT, HANDOFF, PROJECT_CONTEXT, SKILLS) & design specs
+├── docs/                      # Guides, architecture, changelog, test report, handoff, context & skills
 └── src/                       # Full clean source code (shared, wearApp, phoneApp, tvApp, pcApp, installer, connect-*.ps1)
 ```
 

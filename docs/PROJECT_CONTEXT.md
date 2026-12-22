@@ -52,11 +52,10 @@ open-source/
   binaries/{windows,watch,phone,tv}/      # ready-to-run Orbit.exe and APKs
   installer/OrbitSetup.exe, Install-All.ps1
   icons/, mockups/                        # brand assets and README images
-  docs/                                   # guides + maintainer logs:
+  docs/                                   # user guides and reference docs:
     ARCHITECTURE.md, CHANGELOG.md, HOW_TO_USE.md, ICONS.md,
     PAIRING_AND_SETUP.md, TROUBLESHOOTING.md,
-    PROJECT_CONTEXT.md, HANDOFF.md, PROGRESS.md, TEST_REPORT.md,
-    RECOVERY.md, SKILLS.md, superpowers/{specs,plans}/
+    PROJECT_CONTEXT.md, HANDOFF.md, TEST_REPORT.md, SKILLS.md
   src/                                    # full source tree (Gradle root)
     README.md                             # install/pairing/troubleshooting reference
     shared/                               # protocol, crypto, theme, watch-action rules
@@ -344,7 +343,7 @@ turn) on TV and PC.
 ## Known gaps and requirements
 - **Open-source packaging.** The repository is organized under `open-source/`
   for GitHub upload. There is no local Git history; do not initialize or push
-  unless the user asks. Record gates in `docs/PROGRESS.md` and `docs/TEST_REPORT.md`.
+  unless the user asks. Record gates in `docs/TEST_REPORT.md`.
 - New air-mouse constants and calibration thresholds are hardware-unvalidated.
   Tune only from measured results, never from feel alone.
 - No successful cloud transcription yet. Live Gemini returned HTTP 503 and

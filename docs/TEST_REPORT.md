@@ -388,8 +388,7 @@ surround the centre. Hardware feel and calibration quality are still unverified.
   one reconnect (the app-restart case is verified; radio loss is not).
 - **Battery:** 10 minutes of air-mouse drain versus screen-on idle.
 - **Accessibility, OEM behavior, autostart/tray, second density.**
-- **Pinch:** not implemented; no public API. Evidence is recorded in
-  `PROGRESS.md`.
+- **Pinch:** not implemented; no public API.
 
 ## Air-mouse accuracy + multi-provider voice (2026-12-08, later)
 

@@ -15,9 +15,8 @@ watch-side approval.
 - `docs/PROJECT_CONTEXT.md` — current behavior, decisions, constraints.
 - `docs/HANDOFF.md` — current state, recent changes, exact gates, unverified items.
 - `src/README.md` — install, pairing, permission and troubleshooting reference.
-- `docs/superpowers/specs/2026-12-02-computer-control-design.md` — approved BLE
-  protocol, security, UI and testing requirements.
-- `docs/PROGRESS.md`, `docs/TEST_REPORT.md`, `docs/ARCHITECTURE.md`, `docs/SKILLS.md`.
+- `docs/ARCHITECTURE.md` — protocol, security, UI and testing notes.
+- `docs/TEST_REPORT.md`, `docs/SKILLS.md` — test evidence and skill inventory.
 
 ## Modules
 | Path | Stack | Notes |
@@ -79,7 +78,7 @@ Copy new release APKs into `binaries/watch/Orbit-Watch.apk`, `binaries/phone/Orb
 ## Working rules
 - No Git repository or history is required. Do not run `git init`, `git push` or history
   commands unless the user asks.
-- Every source change needs a build/test gate; record results in `docs/PROGRESS.md`,
+- Every source change needs a build/test gate; record results in
   `docs/TEST_REPORT.md` and update `docs/HANDOFF.md`/`docs/PROJECT_CONTEXT.md`.
 - Protocol changes touch `shared/` and the PC parser together; add tests on both sides.
 - A passing compile is not hardware verification. BLE, sensors, accessibility, TV

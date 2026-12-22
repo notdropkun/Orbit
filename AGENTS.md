@@ -16,11 +16,9 @@ read the file manually.
 1. `docs/PROJECT_CONTEXT.md` — architecture, current behavior, decisions, known gaps.
 2. `docs/HANDOFF.md` — current state, recent changes, exact test results, unverified items.
 3. `src/README.md` — install, pairing, permissions, troubleshooting (source-level reference).
-4. `docs/superpowers/specs/2026-12-02-computer-control-design.md` — approved BLE protocol,
-   security, UI and testing requirements.
-5. `docs/PROGRESS.md` / `docs/TEST_REPORT.md` — history and evidence.
-6. `docs/ARCHITECTURE.md`, `docs/HOW_TO_USE.md`, `docs/PAIRING_AND_SETUP.md`,
-   `docs/TROUBLESHOOTING.md` — user and maintainer guides.
+4. `docs/ARCHITECTURE.md`, `docs/HOW_TO_USE.md`, `docs/PAIRING_AND_SETUP.md`,
+   `docs/TROUBLESHOOTING.md` — architecture and user guides.
+5. `docs/TEST_REPORT.md` — test evidence.
 
 ## Current state (2026-12-22)
 - Watch hub is adaptive: **two wedges** with a small centre settings circle when no TV is
@@ -97,7 +95,7 @@ powershell -ExecutionPolicy Bypass -File .\pcApp\build-pc.ps1
 `build-pc.ps1` publishes `Orbit.exe`, rebuilds `OrbitSetup.exe`, copies `Orbit.exe` into
 `..\binaries\windows\` and `OrbitSetup.exe` into `..\installer\`. Copy new release APKs into
 `..\binaries\watch\`, `..\binaries\phone\`, `..\binaries\tv\` after `assembleRelease`.
-`tvApp` has no unit tests. Update test counts in `docs/TEST_REPORT.md` and `docs/PROGRESS.md`
+`tvApp` has no unit tests. Update test counts in `docs/TEST_REPORT.md`
 when tests change. A passing compile is not hardware verification.
 
 ## Working rules
@@ -105,7 +103,7 @@ when tests change. A passing compile is not hardware verification.
   unless the user asks. Back up risky/structural edits if you need a rollback copy, and
   remove local backups before publishing.
 - Every source change needs a build or test gate. Record the command and result in
-  `docs/PROGRESS.md` and `docs/TEST_REPORT.md`; update `docs/HANDOFF.md` and
+  `docs/TEST_REPORT.md`; update `docs/HANDOFF.md` and
   `docs/PROJECT_CONTEXT.md` when behavior changes.
 - Prefer the smallest change that preserves the existing architecture and UI.
 - Use PowerShell on Windows (or bash tools where the harness provides them). Do not assume
@@ -131,7 +129,7 @@ migrations only). Use only when the task matches.
 ## Definition of done
 - Relevant unit tests pass; release APK/exe builds if app code changed; binaries refreshed.
 - No new permission, secret, log line or app-ID change slipped in.
-- `docs/PROGRESS.md`, `docs/TEST_REPORT.md`, `docs/HANDOFF.md` and `docs/PROJECT_CONTEXT.md`
+- `docs/TEST_REPORT.md`, `docs/HANDOFF.md` and `docs/PROJECT_CONTEXT.md`
   reflect the new state.
 - Hardware, BLE, sensor, microphone, tile and OEM claims are marked unverified unless tested
   on real devices.

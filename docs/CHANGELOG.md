@@ -1,7 +1,7 @@
 # Changelog — Orbit
 
-All notable changes to Orbit. The detailed evidence log lives in
-[`PROGRESS.md`](PROGRESS.md) and [`TEST_REPORT.md`](TEST_REPORT.md).
+All notable changes to Orbit. Test evidence lives in
+[`TEST_REPORT.md`](TEST_REPORT.md).
 
 ## 2026-12-22 — Round-screen fix, watch RAM clean, open-source package
 - **Round-screen layouts:** Air Mouse main screen and its overlays (calibration
@@ -18,7 +18,7 @@ All notable changes to Orbit. The detailed evidence log lives in
   `GET_STATUS` now returns `ramFreeMb`, shown by PC and phone status. PC and phone
   also gain a **Stop ring** button (`RING` payload `stop`).
 - **Open-source package:** source, docs, skills and build scripts are collected under
-  `open-source/` for GitHub upload; maintainer logs and design specs are in
+  `open-source/` for GitHub upload; user guides and reference docs are in
   `open-source/docs/`; project skills are in `open-source/.agents/skills/`.
 
 ## 2026-12-22 — Hub, keyboard and Air Mouse cleanup

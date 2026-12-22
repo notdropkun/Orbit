@@ -86,4 +86,4 @@ means the link is being torn down, not that the adapter is weak.
 - `GattSession.SessionStatusChanged`: https://learn.microsoft.com/uwp/api/windows.devices.bluetooth.genericattributeprofile.gattsession.sessionstatuschanged
 - `BluetoothLEDevice.ConnectionStatusChanged`: https://learn.microsoft.com/uwp/api/windows.devices.bluetooth.bluetoothledevice.connectionstatuschanged
 - Optional latency tuning (measure first): https://learn.microsoft.com/uwp/api/windows.devices.bluetooth.bluetoothledevice.requestpreferredconnectionparameters
-- Project contract: `docs/superpowers/specs/2026-12-02-computer-control-design.md`
+- Project contract: `docs/PROJECT_CONTEXT.md` and `docs/ARCHITECTURE.md`

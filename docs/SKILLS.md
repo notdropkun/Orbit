@@ -73,8 +73,8 @@ true`: registered but hidden from auto-selection; load explicitly when asked.
 | `design-taste-frontend` | Anti-generic landing/company/product site design |
 | `impeccable` | Interface design/redesign, UX review, polish, hardening |
 
-These two are not in `skills-lock.json`; this pre-dates recovery and was left
-as-is. Do not remove them without approval.
+These two are not in `skills-lock.json` and were left as-is. Do not remove
+them without approval.
 
 ## Recommended minimal sets
 | Task | Load |
@@ -92,7 +92,7 @@ as-is. Do not remove them without approval.
 - `skills-lock.json` pins 20 `emilkowalski/skills` entries by commit.
 - The 10 Android skills are managed by `android skills`, not the lock file.
 - The 5 `orbit-*` skills are hand-written; keep them aligned with `AGENTS.md`,
-  `PROJECT_CONTEXT.md`, `HANDOFF.md` and `WatchRemote/README.md`.
+  `PROJECT_CONTEXT.md`, `HANDOFF.md` and `src/README.md`.
 - Update `orbit-air-mouse` tuning guidance after the hardware pointing gate; keep
   it aligned with `PROJECT_CONTEXT.md` rather than the legacy path.
 - Review any third-party skill's instructions/scripts before executing them.
