@@ -51,13 +51,13 @@ class PcLanProtocolTest {
 
     @Test fun pairingBeaconRoundTripsAndRejectsOtherMagic() {
         val beacon = PcLanProtocol.encodeBeacon("a1b2", "DESKTOP-TEST", 41751, true)
-        val parsed = PcLanProtocol.parseBeacon(beacon, beacon.size, "192.168.1.40")
+        val parsed = PcLanProtocol.parseBeacon(beacon, beacon.size, "192.168.1.10")
         assertEquals(
-            DiscoveredPc("a1b2", "DESKTOP-TEST", "192.168.1.40", 41751, true),
+            DiscoveredPc("a1b2", "DESKTOP-TEST", "192.168.1.10", 41751, true),
             parsed,
         )
         val wrong = "ORBITTV1|a1b2|DESKTOP|41751|1".toByteArray()
-        assertNull(PcLanProtocol.parseBeacon(wrong, wrong.size, "192.168.1.40"))
+        assertNull(PcLanProtocol.parseBeacon(wrong, wrong.size, "192.168.1.10"))
     }
 
     @Test fun sasCodeIsStableRegardlessOfKeyOrder() {
