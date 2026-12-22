@@ -8,7 +8,7 @@
 #   .\connect-both.ps1
 #
 # Non-interactive after the first pairing:
-#   .\connect-both.ps1 -Phone 192.168.1.50:41235 -Watch 192.168.1.42:5555
+#   .\connect-both.ps1 -Phone 192.168.1.100:41235 -Watch 192.168.1.101:5555
 #
 # Install existing APKs without rebuilding:
 #   .\connect-both.ps1 -SkipBuild
@@ -279,12 +279,12 @@ if ($connectedPhone -and -not $PairPhone) {
     Write-Host "The phone is already connected at $connectedPhone; skipping pairing." -ForegroundColor Green
 } else {
     Write-Host 'Pairing is only needed the first time, or after the phone forgets this PC.'
-    if (-not (Invoke-Pairing -Name 'phone' -PairEndpoint $PairPhone -PairExample '192.168.1.50:37123' -Detected $pairDetected)) {
+    if (-not (Invoke-Pairing -Name 'phone' -PairEndpoint $PairPhone -PairExample '192.168.1.100:37123' -Detected $pairDetected)) {
         exit 1
     }
 }
 $phoneEndpoint = Resolve-ConnectEndpoint -Name 'phone' -Given $Phone -Connected $connectedPhone `
-    -Detected $connectDetected -ConnectExample '192.168.1.50:41235'
+    -Detected $connectDetected -ConnectExample '192.168.1.100:41235'
 $phoneEndpoint = Connect-Endpoint -Name 'phone' -Endpoint $phoneEndpoint
 
 Write-Host ''
@@ -293,13 +293,13 @@ if ($connectedWatch -and -not $PairWatch) {
     Write-Host "The watch is already connected at $connectedWatch; skipping pairing." -ForegroundColor Green
 } else {
     Write-Host 'Pairing is only needed the first time, or after the watch forgets this PC.'
-    if (-not (Invoke-Pairing -Name 'watch' -PairEndpoint $PairWatch -PairExample '192.168.1.42:37123' -Detected $pairDetected)) {
+    if (-not (Invoke-Pairing -Name 'watch' -PairEndpoint $PairWatch -PairExample '192.168.1.101:37123' -Detected $pairDetected)) {
         exit 1
     }
 }
 $remainingDetected = @($connectDetected | Where-Object { $_ -ne $phoneEndpoint })
 $watchEndpoint = Resolve-ConnectEndpoint -Name 'watch' -Given $Watch -Connected $connectedWatch `
-    -Detected $remainingDetected -ConnectExample '192.168.1.42:5555'
+    -Detected $remainingDetected -ConnectExample '192.168.1.101:5555'
 $watchEndpoint = Connect-Endpoint -Name 'watch' -Endpoint $watchEndpoint
 
 if ($phoneEndpoint -and $watchEndpoint -and $phoneEndpoint -eq $watchEndpoint) {

@@ -21,7 +21,7 @@ Write-Host 'Tap "Pair device with pairing code" and keep that dialog open.'
 Write-Host 'The phone and this PC must be on the same Wi-Fi network.'
 Write-Host ''
 
-$pairEndpoint = Read-Host 'Pairing IP:port shown on the phone (example 192.168.1.50:37123)'
+$pairEndpoint = Read-Host 'Pairing IP:port shown on the phone (example 192.168.1.100:37123)'
 $pairCode = Read-Host 'Six-digit pairing code shown on the phone'
 
 Write-Host ''

@@ -3,7 +3,7 @@
 #
 # Usage (after wireless ADB or USB ADB shows both devices in `adb devices`):
 #   powershell -ExecutionPolicy Bypass -File .\install-watch-phone.ps1
-#   powershell -ExecutionPolicy Bypass -File .\install-watch-phone.ps1 -PhoneSerial 10.0.0.4:39319 -WatchSerial 10.0.0.5:35775
+#   powershell -ExecutionPolicy Bypass -File .\install-watch-phone.ps1 -PhoneSerial device:port -WatchSerial device:port
 
 param(
     [string]$PhoneSerial = '',

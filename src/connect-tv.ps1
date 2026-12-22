@@ -8,10 +8,10 @@
 #   .\connect-tv.ps1
 #
 # Non-interactive with TV IP (defaults to port 5555 if omitted):
-#   .\connect-tv.ps1 -SkipBuild -Tv 192.168.1.75
+#   .\connect-tv.ps1 -SkipBuild -Tv 192.168.1.102
 #
 # Android 11+ TVs with Wireless Debugging pairing:
-#   .\connect-tv.ps1 -SkipBuild -PairTv 192.168.1.75:37123 -PairCode 123456 -Tv 192.168.1.75:41235
+#   .\connect-tv.ps1 -SkipBuild -PairTv 192.168.1.102:37123 -PairCode 123456 -Tv 192.168.1.102:41235
 
 [CmdletBinding()]
 param(
@@ -216,7 +216,7 @@ if ($Tv) {
     }
 
     $hint = if (@($connectDetected).Count -gt 0) { " [detected: $($connectDetected -join ', ')]" } else { '' }
-    $rawInput = Read-Text "Enter TV IP or IP:port$hint [example 192.168.1.75 or 192.168.1.75:41235]"
+    $rawInput = Read-Text "Enter TV IP or IP:port$hint [example 192.168.1.102 or 192.168.1.102:41235]"
     if (-not $rawInput -and @($connectDetected).Count -gt 0) {
         $rawInput = $connectDetected[0]
     }

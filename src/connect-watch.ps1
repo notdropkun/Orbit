@@ -20,7 +20,7 @@ Write-Host 'On the watch: Settings > Developer options > Wireless debugging > Pa
 Write-Host 'Keep that pairing screen open while you type the values below.'
 Write-Host ''
 
-$pairEndpoint = Read-Host 'Pairing IP:port shown in the "Pair new device" dialog (example 192.168.1.42:37123)'
+$pairEndpoint = Read-Host 'Pairing IP:port shown in the "Pair new device" dialog (example 192.168.1.101:37123)'
 $pairCode = Read-Host 'Six-digit pairing code shown on that same dialog'
 
 Write-Host ''
